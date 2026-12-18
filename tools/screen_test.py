@@ -131,6 +131,37 @@ def exercise_gestures():
     (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
 
 
+def baseline():
+    """Measure the same gestures on a stock system app in this same emulator."""
+    shell('am', 'start', '-a', 'android.settings.SETTINGS')
+    time.sleep(4)
+    shell('dumpsys', 'gfxinfo', 'com.android.settings', 'reset')
+    swipe(412, 900, 412, 420)
+    time.sleep(1.2)
+    swipe(412, 420, 412, 900)
+    time.sleep(1.2)
+    text = shell('dumpsys', 'gfxinfo', 'com.android.settings')
+    (EVIDENCE / 'system-baseline-frame-stats.txt').write_text(text)
+    shell('am', 'force-stop', 'com.android.settings')
+    return text
+
+
+def performance_report(app_text, system_text):
+    lines = ['Rendering comparison from the same Android 35 emulator session.', '']
+    for label, text in (('MyVodafone', app_text), ('Stock system Settings', system_text)):
+        total = re.search(r'Total frames rendered: (\d+)', text)
+        janky = re.search(r'Janky frames: (\d+) \((\d+\.\d+)%\)', text)
+        median = re.search(r'50th percentile: (\d+)ms', text)
+        gpu = re.search(r'50th gpu percentile: (\d+)ms', text)
+        lines.append(f'{label}: frames {total.group(1) if total else "n/a"}, '
+                     f'janky {janky.group(1) + " (" + janky.group(2) + "%)" if janky else "n/a"}, '
+                     f'median {median.group(1) + "ms" if median else "n/a"}, '
+                     f'median GPU {gpu.group(1) + "ms" if gpu else "n/a"}')
+    lines += ['', 'The system app is the reference for this emulator: it renders with no app code of ours involved.']
+    (EVIDENCE / 'performance-comparison.txt').write_text('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+
+
 def main():
     shell('wm', 'size', '824x1784')
     shell('wm', 'density', '320')
@@ -147,6 +178,8 @@ def main():
         mode('light', False)
         mode('dark', True)
         exercise_gestures()
+        system_text = baseline()
+        performance_report((EVIDENCE / 'gesture-frame-stats.txt').read_text(), system_text)
     except Exception:
         (EVIDENCE / 'failure-screen.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
         raise
