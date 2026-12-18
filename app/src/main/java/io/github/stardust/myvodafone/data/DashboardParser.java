@@ -77,11 +77,16 @@ final class DashboardParser {
 
             String number = msisdn == null || msisdn.isEmpty() ? phone : msisdn;
             String units = remainingValue.optString("units", "FLEX");
-            return new Account(null, number, planName, units.isEmpty() ? "فليكس" : "فليكس",
-                    remaining, total, renewal, days, balance, currency);
+            return new Account(null, number, planName, unitLabel(units), remaining, total, renewal, days,
+                    balance, currency);
         } catch (Exception unreadable) {
             return null;
         }
+    }
+
+    private static String unitLabel(String units) {
+        if ("FLEX".equalsIgnoreCase(units)) return "فليكس";
+        return units == null || units.isEmpty() ? "فليكس" : units;
     }
 
     private static JSONObject entry(JSONArray usage, String type) {
