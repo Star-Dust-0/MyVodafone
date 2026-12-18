@@ -1,0 +1,14 @@
+<resources>
+    <bool name="vf_light_bars">false</bool>
+    <color name="vf_primary">#FF2828</color>
+    <color name="vf_on_primary">#200000</color>
+    <color name="vf_accent_text">#FF8589</color>
+    <color name="vf_tint">#391F20</color>
+    <color name="vf_bg">#030303</color>
+    <color name="vf_card">#1C1C1E</color>
+    <color name="vf_glass">#F2171719</color>
+    <color name="vf_text">#F5F5F5</color>
+    <color name="vf_muted">#A6A6AC</color>
+    <color name="vf_soft">#28282B</color>
+    <color name="vf_stroke">#343436</color>
+</resources>

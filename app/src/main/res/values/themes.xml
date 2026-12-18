@@ -1,0 +1,19 @@
+<resources>
+    <style name="Theme.Vodafone" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/vf_primary</item>
+        <item name="android:windowBackground">@color/vf_bg</item>
+        <item name="android:windowLightStatusBar">@bool/vf_light_bars</item>
+    </style>
+    <bool name="vf_light_bars">true</bool>
+    <color name="vf_primary">#E60000</color>
+    <color name="vf_on_primary">#FFFFFF</color>
+    <color name="vf_accent_text">#CD0000</color>
+    <color name="vf_tint">#FCE5E5</color>
+    <color name="vf_bg">#F5F5F5</color>
+    <color name="vf_card">#FDFDFD</color>
+    <color name="vf_glass">#F7FFFFFF</color>
+    <color name="vf_text">#101010</color>
+    <color name="vf_muted">#69696F</color>
+    <color name="vf_soft">#EEEEEE</color>
+    <color name="vf_stroke">#E5E5E6</color>
+</resources>
