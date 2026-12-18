@@ -18,10 +18,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up the Android SDK
+        run: bash tools/android_sdk.sh
       - name: Build and lint
-        run: |
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
-          ./gradlew --no-daemon --console=plain lintDebug assembleDebug
+        run: ./gradlew --no-daemon --console=plain lintDebug assembleDebug
       - name: Enable hardware acceleration
         run: |
           test -e /dev/kvm

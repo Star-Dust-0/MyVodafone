@@ -1,0 +1,57 @@
+name: Build signed APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    # A fork or non-main ref cannot use the production signing key.
+    if: github.repository == 'Star-Dust-0/MyVodafone' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up the Android SDK
+        run: bash tools/android_sdk.sh
+      - name: Build and lint the unsigned release APK
+        run: ./gradlew --no-daemon --console=plain lintRelease assembleRelease
+      - name: Sign and verify the exact Morphe certificate
+        shell: bash
+        env:
+          MORPHE_SIGNING_KEYSTORE: ${{ secrets.MORPHE_SIGNING_KEYSTORE }}
+        run: |
+          set -euo pipefail
+          : "${MORPHE_SIGNING_KEYSTORE:?The repo signing keystore is not configured}"
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$MORPHE_SIGNING_KEYSTORE" | base64 --decode > "$tmp/signing.p12"
+          unset MORPHE_SIGNING_KEYSTORE
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$tmp/aligned.apk"
+          mkdir -p signed
+          "$bt/apksigner" sign --ks "$tmp/signing.p12" --ks-type PKCS12 --ks-key-alias morphe \
+            --ks-pass pass: --key-pass pass: --out signed/MyVodafone-0.1.apk "$tmp/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs signed/MyVodafone-0.1.apk | tee "$tmp/cert.txt"
+          expected=0a8b609561f299eaba4518c57e558d506e3991bd0ac551cc167716241adad55f
+          actual=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2)}' "$tmp/cert.txt")
+          [[ "$actual" == "$expected" ]] || { echo 'Unexpected signing certificate'; exit 1; }
+          "$bt/aapt" dump badging signed/MyVodafone-0.1.apk | sed -n '1p' | grep -F "versionName='0.1'"
+          (cd signed; sha256sum MyVodafone-0.1.apk > MyVodafone-0.1.apk.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MyVodafone-0.1-signed
+          path: |
+            signed/MyVodafone-0.1.apk
+            signed/MyVodafone-0.1.apk.sha256
+          if-no-files-found: error
+          retention-days: 2

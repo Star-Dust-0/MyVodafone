@@ -44,9 +44,9 @@ public final class MainActivity extends Activity {
     private static final String[] PLANS = {"فليكس", "إنترنت", "DSL", "خط الداتا", "التجوال"};
     private static final String SAMPLE_PLAN = "فليكس 70";
     private static final String SAMPLE_NUMBER = "01X XXX XXXX";
-    private static final int REMAINING = 1950, TOTAL = 2500;
-    private static final String SAMPLE_RENEWAL = "15 يناير 2027";
-    private static final String SAMPLE_DAYS = "28";
+    private static final int REMAINING = 2849, TOTAL = 2850;
+    private static final String SAMPLE_RENEWAL = "20 يناير 2027";
+    private static final String SAMPLE_DAYS = "26";
     private static final String SAMPLE_BALANCE = "5.0";
     private static final String SAMPLE_CODE = "13572468";
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
