@@ -65,6 +65,13 @@ def tab(label):
     tap(label, attribute='content-desc')
 
 
+def fill(index, value):
+    nodes = [n for n in tree().iter('node') if n.get('class') == 'android.widget.EditText']
+    bounds = [int(v) for v in re.findall(r'\d+', nodes[index].get('bounds'))]
+    shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
+    shell('input', 'text', value)
+
+
 def swipe(x1, y1, x2, y2, duration=370):
     shell('input', 'swipe', x1, y1, x2, y2, duration)
     time.sleep(0.4)
@@ -80,7 +87,11 @@ def mode(name, night):
     shell('cmd', 'uimode', 'night', 'yes' if night else 'no')
     shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
     shot(f'{name}-01-signin', 'تسجيل الدخول')
-    tap('الدخول التجريبي')
+    fill(0, '01012345678')
+    fill(1, 'demo1234')
+    shell('input', 'keyevent', '111')
+    time.sleep(0.4)
+    tap('دخول')
     shot(f'{name}-03-home', 'الباقة الحالية')
     tab('الباقة')
     shot(f'{name}-04-plan', 'الوحدات المتبقية')
