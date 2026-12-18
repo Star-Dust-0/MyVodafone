@@ -837,6 +837,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout usageCard(boolean home) {
+        Account shown = shownAccount();
         LinearLayout box = column();
         card(box);
         pad(box, 18, 17, 18, home ? 18 : 23);
@@ -848,7 +849,6 @@ public final class MainActivity extends Activity {
         gap(box, 10);
         LinearLayout number = row();
         number.setGravity(Gravity.BOTTOM);
-        Account shown = shownAccount();
         TextView main = text(formatUnits(shown.remainingUnits), 44, ink, true);
         main.setTextDirection(View.TEXT_DIRECTION_LTR);
         number.addView(main, new LinearLayout.LayoutParams(WRAP, WRAP));
