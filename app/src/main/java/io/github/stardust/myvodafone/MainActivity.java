@@ -55,7 +55,8 @@ public final class MainActivity extends Activity {
     private Screen screen = Screen.SIGN_IN;
     private int tab, planSelection;
     private int bg, card, glass, ink, weak, soft, line, accent, onAccent, accentInk, accentWash;
-    private boolean dark, remember, reveal;
+    private boolean dark, remember = true, reveal;
+    private Typeface arabicRegular, arabicBold;
     private String requestedReport;
     private long expiry;
     private CountDownTimer countdown;
@@ -73,6 +74,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        arabicRegular = loadArabicFont(R.font.noto_arabic_regular);
+        arabicBold = loadArabicFont(R.font.noto_arabic_bold);
         if (saved != null) {
             screen = Screen.valueOf(saved.getString("screen", Screen.SIGN_IN.name()));
             tab = saved.getInt("tab");
@@ -228,7 +231,7 @@ public final class MainActivity extends Activity {
 
     private void signIn() {
         LinearLayout content = scroller(stage, 20, 18);
-        int signTop = Math.min(126, Math.max(46, getResources().getConfiguration().screenHeightDp / 7));
+        int signTop = Math.min(104, Math.max(40, getResources().getConfiguration().screenHeightDp / 8));
         gap(content, signTop);
         LinearLayout brand = row();
         pad(brand, 0, 0, 0, 0);
@@ -236,9 +239,9 @@ public final class MainActivity extends Activity {
         mark.setLayoutParams(new LinearLayout.LayoutParams(dp(54), dp(54)));
         mark.setBackground(round(accent, 28));
         android.widget.ImageView logo = new android.widget.ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher_foreground);
+        logo.setImageResource(R.drawable.ic_signin_mark);
         logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        mark.addView(logo, new FrameLayout.LayoutParams(dp(105), dp(105), Gravity.CENTER));
+        mark.addView(logo, new FrameLayout.LayoutParams(dp(31), dp(31), Gravity.CENTER));
         mark.setClipToOutline(true);
         brand.addView(mark);
         hgap(brand, 12);
@@ -312,7 +315,7 @@ public final class MainActivity extends Activity {
     private void otp() {
         LinearLayout content = scroller(stage, 20, 20);
         add(content, header("تأكيد رقمك", true, null));
-        gap(content, 62);
+        gap(content, 56);
         centeredView(content, iconBubble("lock", accentWash, accentInk, 74, 26));
         gap(content, 24);
         add(content, center("كود التحقق", 26, ink, true));
@@ -355,6 +358,7 @@ public final class MainActivity extends Activity {
         gap(content, 14);
         LinearLayout timerRow = row();
         TextView timer = text("", 13, weak, false);
+        timer.setTypeface(arabicRegular);
         timerRow.addView(timer);
         stretch(timerRow);
         TextView resend = link("إعادة إرسال الكود", () -> {
@@ -448,10 +452,11 @@ public final class MainActivity extends Activity {
         int height = 66 + Math.max(0, Math.round((getResources().getConfiguration().fontScale - 1) * 24));
         navLayer.setBackground(stroke(glass, dark ? line : Color.WHITE, 1, 40));
         navLayer.setClipToOutline(true);
+        if (dark) navLayer.setForeground(stroke(Color.TRANSPARENT, line, 1, 40));
         dockBackdrop = new DockBackdrop(this, pageLayer, bg, dark ? 0xCC171719 : 0xDEFFFFFF);
         navLayer.addView(dockBackdrop, new FrameLayout.LayoutParams(MATCH, MATCH));
         FrameLayout.LayoutParams shell = new FrameLayout.LayoutParams(MATCH, dp(height), Gravity.BOTTOM);
-        shell.setMargins(dp(14), 0, dp(14), dp(4));
+        shell.setMargins(dp(14), 0, dp(14), 0);
         stage.addView(navLayer, shell);
         navPill = new View(this);
         navPill.setBackground(round(accentWash, 23));
@@ -569,7 +574,7 @@ public final class MainActivity extends Activity {
         folded.setAlpha(0f);
         folded.setVisibility(View.INVISIBLE);
         pageLayer.addView(folded, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP));
-        gap(content, 15);
+        gap(content, 6);
         switch (tab) {
             case 0: home(content); break;
             case 1: plan(content); break;
@@ -721,7 +726,7 @@ public final class MainActivity extends Activity {
             if (i > 0) hgap(chips, 7);
             boolean selected = i == planSelection;
             int index = i;
-            TextView chip = pill(PLANS[i], selected ? accent : soft, selected ? onAccent : weak, 44, 1, () -> {
+            TextView chip = pill(PLANS[i], selected ? (dark ? 0xFFD00012 : accent) : soft, selected ? onAccent : weak, 44, 16, () -> {
                 planSelection = index;
                 scrollOffsets[1] = pageScroll == null ? 0 : pageScroll.getScrollY();
                 renderDashboardPage(0);
@@ -887,7 +892,7 @@ public final class MainActivity extends Activity {
 
     private LinearLayout header(String label, boolean back, MenuClick action) {
         LinearLayout bar = row();
-        bar.setMinimumHeight(dp(back ? 77 : 86));
+        bar.setMinimumHeight(dp(back ? 70 : 69));
         if (back) {
             FrameLayout arrow = iconBubble("right", card, ink, 42, 19);
             arrow.setContentDescription("رجوع");
@@ -1012,7 +1017,7 @@ public final class MainActivity extends Activity {
         TextView control = pill(label, primary ? accent : soft, primary ? onAccent : ink, 50, 26, callback);
         if (primary) {
             GradientDrawable red = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{accent, dark ? 0xFFFF5650 : 0xFFDC000D});
+                    dark ? new int[]{0xFFE00016, 0xFFC00012} : new int[]{accent, 0xFFDC000D});
             red.setCornerRadius(dp(26));
             control.setBackground(red);
         }
@@ -1048,6 +1053,11 @@ public final class MainActivity extends Activity {
         return out;
     }
 
+    private Typeface loadArabicFont(int res) {
+        if (Build.VERSION.SDK_INT >= 26) return getResources().getFont(res);
+        return Typeface.create("sans-serif", res == R.font.noto_arabic_bold ? Typeface.BOLD : Typeface.NORMAL);
+    }
+
     private TextView text(String label, float size, int shade, boolean strong) {
         TextView v = new TextView(this);
         v.setText(label);
@@ -1055,16 +1065,25 @@ public final class MainActivity extends Activity {
         v.setTextSize(size);
         v.setTextLocale(Locale.forLanguageTag("ar-EG"));
         v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        v.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
-        v.setTypeface(Typeface.create("sans-serif", strong ? Typeface.BOLD : Typeface.NORMAL));
+        boolean arabic = false;
+        for (int i = 0; i < label.length(); i++) {
+            char c = label.charAt(i);
+            if (c >= 0x0600 && c <= 0x06FF) { arabic = true; break; }
+        }
+        v.setTypeface(arabic ? (strong ? arabicBold : arabicRegular)
+                : Typeface.create("sans-serif", strong ? Typeface.BOLD : Typeface.NORMAL));
         v.setIncludeFontPadding(false);
-        v.setLineSpacing(dp(2), 1.08f);
+        v.setLineSpacing(dp(1), 1f);
         return v;
     }
 
     private TextView center(String label, float size, int shade, boolean strong) {
         TextView v = text(label, size, shade, strong);
         v.setGravity(Gravity.CENTER);
+        v.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         return v;
     }
 
@@ -1092,7 +1111,11 @@ public final class MainActivity extends Activity {
 
     private void card(View view) {
         view.setBackground(round(card, 26));
-        view.setElevation(dp(dark ? 0 : 3));
+        view.setElevation(dp(dark ? 0 : 2));
+        if (!dark && Build.VERSION.SDK_INT >= 28) {
+            view.setOutlineAmbientShadowColor(0x66000000);
+            view.setOutlineSpotShadowColor(0x66000000);
+        }
         view.setClipToOutline(true);
     }
 

@@ -1,7 +1,7 @@
 <resources>
     <bool name="vf_light_bars">false</bool>
     <color name="vf_primary">#FF2828</color>
-    <color name="vf_on_primary">#200000</color>
+    <color name="vf_on_primary">#FFFFFF</color>
     <color name="vf_accent_text">#FF8589</color>
     <color name="vf_tint">#391F20</color>
     <color name="vf_bg">#030303</color>

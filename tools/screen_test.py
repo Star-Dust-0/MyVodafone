@@ -1,5 +1,6 @@
 """Drive the actual APK with the Android UI and collect full emulator screenshots."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import time
@@ -8,7 +9,7 @@ import xml.etree.ElementTree as ET
 APP = 'io.github.stardust.myvodafone'
 EVIDENCE = Path('evidence')
 EVIDENCE.mkdir(exist_ok=True)
-APK = 'app/build/outputs/apk/debug/app-debug.apk'
+APK = os.environ.get('APK_PATH', 'app/build/outputs/apk/debug/app-debug.apk')
 
 
 def adb(*args, binary=False, timeout=40):
@@ -64,6 +65,11 @@ def tab(label):
     tap(label, attribute='content-desc')
 
 
+def swipe(x1, y1, x2, y2, duration=370):
+    shell('input', 'swipe', x1, y1, x2, y2, duration)
+    time.sleep(0.4)
+
+
 def back():
     shell('input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(0.35)
@@ -110,6 +116,21 @@ def mode(name, night):
     wait_for('الباقة الحالية')
 
 
+def exercise_gestures():
+    shell('dumpsys', 'gfxinfo', APP, 'reset')
+    swipe(220, 620, 630, 620)
+    wait_for('الوحدات المتبقية')
+    swipe(630, 620, 220, 620)
+    wait_for('الباقة الحالية')
+    tab('التقارير')
+    tap('تفاصيل المكالمات')
+    wait_for('كود التحقق')
+    # Gestural navigation is enabled, so an edge swipe invokes the platform back callback.
+    swipe(822, 755, 425, 760)
+    wait_for('محمية بكود تحقق')
+    (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
+
+
 def main():
     shell('wm', 'size', '824x1784')
     shell('wm', 'density', '320')
@@ -125,6 +146,7 @@ def main():
     try:
         mode('light', False)
         mode('dark', True)
+        exercise_gestures()
     except Exception:
         (EVIDENCE / 'failure-screen.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
         raise
