@@ -1,0 +1,1 @@
+The two static UI fonts are derived from Noto Sans Arabic, using width 100 and weights 400 and 700. The HHEA and OS/2 line metrics were adjusted for compact labels. See NotoSansArabic-OFL.txt.

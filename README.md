@@ -21,5 +21,3 @@ The interface uses Arabic right-to-left layout and follows your system's text si
 ## License
 
 Source code is MIT-licensed. Vodafone's name and marks belong to their respective owners and are not covered by this license. [Noto Sans Arabic](licenses/NotoSansArabic-OFL.txt) is distributed under the SIL Open Font License.
-
-The app includes static regular and bold builds of Noto Sans Arabic with compact line metrics for Android UI labels. The original project and copyright are listed in the OFL above.

@@ -251,11 +251,11 @@ public final class MainActivity extends Activity {
         add(wordmark, text("حسابك في ڤودافون مصر · عرض تجريبي", 12, weak, false));
         brand.addView(wordmark, new LinearLayout.LayoutParams(0, WRAP, 1));
         add(content, brand);
-        gap(content, 35);
+        gap(content, 43);
         add(content, text("تسجيل الدخول", 31, ink, true));
         gap(content, 5);
         add(content, text("جرّب الواجهة باستخدام حساب توضيحي فقط.", 14, weak, false));
-        gap(content, 27);
+        gap(content, 36);
         field(content, "رقم الموبايل", SAMPLE_NUMBER, null);
         gap(content, 15);
         field(content, "كلمة المرور", "••••••••", "eye");
@@ -279,7 +279,7 @@ public final class MainActivity extends Activity {
         action(signup, () -> unavailable("تسجيل حساب جديد"));
         signup.setMinHeight(dp(42));
         add(content, signup);
-        gap(content, 30);
+        gap(content, 64);
         add(content, note("shield", "ده تطبيق تجريبي غير رسمي. مش بيطلب بيانات حسابك ومش بيتصل بڤودافون."));
     }
 
@@ -324,7 +324,7 @@ public final class MainActivity extends Activity {
         TextView sample = center(SAMPLE_CODE, 15, ink, true);
         sample.setTextDirection(View.TEXT_DIRECTION_LTR);
         add(content, sample);
-        gap(content, 24);
+        gap(content, 40);
 
         FrameLayout inputFrame = new FrameLayout(this);
         inputFrame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -384,7 +384,7 @@ public final class MainActivity extends Activity {
             if (pending != null) message(pending, "التقارير التفصيلية مش متاحة في العرض التجريبي. مافيش بيانات حساب حقيقية هنا.");
         });
         add(content, confirm);
-        gap(content, 20);
+        gap(content, 27);
         add(content, note("info", "الكود ده للعرض بس. التطبيق مش بيبعت ولا بيطلب رسائل تحقق حقيقية."));
         code.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
@@ -441,7 +441,7 @@ public final class MainActivity extends Activity {
     private FrameLayout pageLayer, navLayer;
     private LinearLayout navRow;
     private View navPill;
-    private View dockBackdrop;
+    private DockBackdrop dockBackdrop;
     private LinearLayout[] navItems;
 
     private void dashboard() {
@@ -591,16 +591,19 @@ public final class MainActivity extends Activity {
             folded.setTranslationY(-dp(8) * (1 - titleProgress));
             title.setAlpha(Math.max(0f, 1f - sy / (float) dp(65)));
             title.setImportantForAccessibility(visible ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-            if (dockBackdrop != null) dockBackdrop.invalidate();
+            if (dockBackdrop != null) dockBackdrop.contentChanged();
         });
-        if (dockBackdrop != null) dockBackdrop.invalidate();
+        if (dockBackdrop != null) dockBackdrop.setPageContent(content);
         int saved = scrollOffsets[tab];
         if (saved > 0) current.post(() -> current.scrollTo(0, saved));
+        if (direction == 0 && dockBackdrop != null) dockBackdrop.setPageMoving(false);
         if (direction != 0) {
             current.setTranslationX(dp(40) * direction);
             current.setAlpha(0.72f);
-            current.animate().translationX(0).alpha(1).setDuration(220)
-                    .setUpdateListener(animation -> { if (dockBackdrop != null) dockBackdrop.invalidate(); }).start();
+            if (dockBackdrop != null) dockBackdrop.setPageMoving(true);
+            current.animate().translationX(0).alpha(1).setDuration(220).withEndAction(() -> {
+                if (dockBackdrop != null && current == pageScroll) dockBackdrop.setPageMoving(false);
+            }).start();
         }
     }
 
@@ -612,7 +615,7 @@ public final class MainActivity extends Activity {
         LinearLayout money = row();
         card(money);
         pad(money, 18, 15, 18, 15);
-        money.setMinimumHeight(dp(108));
+        money.setMinimumHeight(dp(112));
         LinearLayout values = column();
         add(values, text("رصيدي", 14, weak, true));
         gap(values, 7);
@@ -661,13 +664,13 @@ public final class MainActivity extends Activity {
     private LinearLayout usageCard(boolean home) {
         LinearLayout box = column();
         card(box);
-        pad(box, 18, 17, 18, 18);
+        pad(box, 18, 17, 18, home ? 18 : 23);
         LinearLayout header = row();
         header.addView(text(home ? "الباقة الحالية" : "الوحدات المتبقية", 13, weak, true));
         stretch(header);
         header.addView(tag(home ? SAMPLE_PLAN : "نظام حسابي", home ? accentWash : soft, home ? accentInk : weak));
         add(box, header);
-        gap(box, 7);
+        gap(box, 10);
         LinearLayout number = row();
         number.setGravity(Gravity.BOTTOM);
         TextView main = text(formatUnits(REMAINING), 44, ink, true);
@@ -678,7 +681,7 @@ public final class MainActivity extends Activity {
         pad(caption, 0, 0, 0, 7);
         number.addView(caption, new LinearLayout.LayoutParams(0, WRAP, 1));
         add(box, number);
-        gap(box, 12);
+        gap(box, 15);
         FrameLayout progress = new FrameLayout(this);
         progress.setContentDescription(formatUnits(REMAINING) + " من " + formatUnits(TOTAL) + " فليكس");
         progress.setBackground(round(soft, 7));
@@ -691,14 +694,14 @@ public final class MainActivity extends Activity {
             if (p.width != width) { p.width = width; fill.setLayoutParams(p); }
         });
         box.addView(progress, new LinearLayout.LayoutParams(MATCH, dp(8)));
-        gap(box, 13);
+        gap(box, 15);
         LinearLayout date = row();
         date.addView(text(home ? SAMPLE_DAYS + " يوم على التجديد" : "التجديد بعد " + SAMPLE_DAYS + " يوم", 12, weak, false),
                 new LinearLayout.LayoutParams(0, WRAP, 1));
         date.addView(text(SAMPLE_RENEWAL, 12, ink, true));
         add(box, date);
         if (home) {
-            gap(box, 17);
+            gap(box, 23);
             add(box, planButtons(true));
         }
         return box;
@@ -772,6 +775,7 @@ public final class MainActivity extends Activity {
         notice.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
         add(content, notice);
         section(content, "تقارير المدفوعات");
+        gap(content, 8);
         LinearLayout reportRows = column();
         card(reportRows);
         report(reportRows, "phone", "تفاصيل المكالمات", "كل مكالمة ومدتها وتكلفتها");
@@ -951,7 +955,7 @@ public final class MainActivity extends Activity {
                           boolean tinted, boolean locked, Runnable callback) {
         LinearLayout entry = row();
         pad(entry, 16, 10, 16, 10);
-        entry.setMinimumHeight(dp(detail == null ? 60 : 86));
+        entry.setMinimumHeight(dp(detail == null ? 60 : 88));
         entry.addView(iconBubble(glyph, soft, ink, 38, 19));
         hgap(entry, 13);
         LinearLayout texts = column();
@@ -998,7 +1002,7 @@ public final class MainActivity extends Activity {
         LinearLayout content = column();
         content.setClipChildren(false);
         content.setClipToPadding(false);
-        pad(content, margin, 5, margin, 5);
+        pad(content, margin, 25, margin, 5);
         scroll.addView(content, new FrameLayout.LayoutParams(MATCH, WRAP));
         parent.addView(scroll, new FrameLayout.LayoutParams(MATCH, MATCH));
         pageScroll = scroll;
