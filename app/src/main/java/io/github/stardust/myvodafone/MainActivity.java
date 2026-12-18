@@ -591,7 +591,7 @@ public final class MainActivity extends Activity {
             folded.setTranslationY(-dp(8) * (1 - titleProgress));
             title.setAlpha(Math.max(0f, 1f - sy / (float) dp(65)));
             title.setImportantForAccessibility(visible ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-            if (dockBackdrop != null) dockBackdrop.contentChanged();
+            if (dockBackdrop != null) dockBackdrop.contentScrolled();
         });
         if (dockBackdrop != null) dockBackdrop.setPageContent(content);
         int saved = scrollOffsets[tab];

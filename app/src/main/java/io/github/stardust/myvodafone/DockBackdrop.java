@@ -18,6 +18,7 @@ final class DockBackdrop extends View {
     private View pageContent;
     private boolean moving, dirty = true;
     private long lastRecord;
+    private final Runnable settle = this::contentChanged;
     private final OnLayoutChangeListener layoutWatcher = (view, l, t, r, b, ol, ot, or, ob) -> contentChanged();
 
     DockBackdrop(Context context, View content, int base, int tint) {
@@ -41,6 +42,12 @@ final class DockBackdrop extends View {
         if (moving == state) return;
         moving = state;
         contentChanged();
+    }
+
+    /** The page is scrolling: refresh the blurred slice once the scroll comes to rest. */
+    void contentScrolled() {
+        removeCallbacks(settle);
+        postDelayed(settle, 120);
     }
 
     void contentChanged() {
