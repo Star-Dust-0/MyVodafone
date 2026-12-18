@@ -27,7 +27,11 @@ def tree():
 def wait_for(label, *, attribute='text', timeout=15, choice=None):
     started = time.monotonic()
     while time.monotonic() - started < timeout:
-        matches = [node for node in tree().iter('node') if node.get(attribute) == label]
+        try:
+            matches = [node for node in tree().iter('node') if node.get(attribute) == label]
+        except (ET.ParseError, subprocess.SubprocessError):
+            time.sleep(0.3)
+            continue
         if choice:
             matches = [node for node in matches if choice(node)]
         if matches:
@@ -121,6 +125,9 @@ def main():
     try:
         mode('light', False)
         mode('dark', True)
+    except Exception:
+        (EVIDENCE / 'failure-screen.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        raise
     finally:
         crash = adb('logcat', '-d', '-b', 'crash')
         (EVIDENCE / 'crash.log').write_text(crash)

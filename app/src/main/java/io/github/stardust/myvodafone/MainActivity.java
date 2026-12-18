@@ -6,7 +6,6 @@ import android.content.Context;
 import android.graphics.Insets;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.WindowManager;
 import android.os.Build;
 import android.window.OnBackInvokedDispatcher;
 import android.window.OnBackInvokedCallback;
@@ -141,16 +140,6 @@ public final class MainActivity extends Activity {
         ink = color(R.color.vf_text); weak = color(R.color.vf_muted); soft = color(R.color.vf_soft);
         line = color(R.color.vf_stroke); accent = color(R.color.vf_primary); onAccent = color(R.color.vf_on_primary);
         accentInk = color(R.color.vf_accent_text); accentWash = color(R.color.vf_tint);
-        if (Build.VERSION.SDK_INT >= 30) {
-            int barFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : barFlags, barFlags);
-        } else {
-            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            if (Build.VERSION.SDK_INT >= 26) light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-            View decor = getWindow().getDecorView();
-            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~light) | (dark ? 0 : light));
-        }
-        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         root = new FrameLayout(this);
         root.setBackgroundColor(bg);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -170,6 +159,7 @@ public final class MainActivity extends Activity {
             return insets;
         });
         setContentView(root);
+        applySystemBarAppearance();
         switch (screen) {
             case SIGN_IN: signIn(); break;
             case OTP: otp(); break;
@@ -177,7 +167,22 @@ public final class MainActivity extends Activity {
             case SETTINGS: settings(); break;
         }
         root.requestFocus();
+        root.post(this::applySystemBarAppearance);
         updateBackCallback();
+    }
+
+    private void applySystemBarAppearance() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            int barFlags = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
+            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : barFlags, barFlags);
+        } else {
+            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~light) | (dark ? 0 : light));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
     }
 
     private boolean callbackRegistered;
