@@ -35,6 +35,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.Locale;
 import io.github.stardust.myvodafone.data.Account;
+import io.github.stardust.myvodafone.data.Credentials;
 import io.github.stardust.myvodafone.data.LoginError;
 import io.github.stardust.myvodafone.data.SessionStore;
 import io.github.stardust.myvodafone.data.VodafoneClient;
@@ -69,6 +70,7 @@ public final class MainActivity extends Activity {
     private SessionStore sessions;
     private VodafoneClient client;
     private Account account;
+    private Credentials credentials;
     private LoginError signInFailure;
     private boolean busy;
     private String phoneValue = "", passwordValue = "";
@@ -106,13 +108,14 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         sessions = new SessionStore(this);
         client = new VodafoneClient();
-        SessionStore.Session restored = saved == null ? sessions.load() : null;
+        Credentials restored = saved == null ? sessions.load() : null;
         if (restored != null) {
+            credentials = restored;
             phoneValue = restored.phone;
             screen = Screen.DASHBOARD;
         }
         rebuild();
-        if (restored != null) refreshAccount(restored.phone, restored.cookie);
+        if (restored != null) refreshAccount(restored);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -375,8 +378,8 @@ public final class MainActivity extends Activity {
             show(Screen.SIGN_IN);
             return;
         }
-        if (BuildConfig.DEBUG && !VodafoneClient.configured()) {
-            // Debug builds only: the screens are exercised with fixtures while the site shapes are unknown.
+        if (BuildConfig.FIXTURE_LOGIN) {
+            // Debug builds only: the screens are exercised with fixtures, never in a release build.
             tab = 0;
             show(Screen.DASHBOARD);
             return;
@@ -391,8 +394,9 @@ public final class MainActivity extends Activity {
                 busy = false;
                 if (result.ok()) {
                     account = result.account;
+                    credentials = result.credentials;
                     passwordValue = "";
-                    if (remember) sessions.save(phone, result.cookie);
+                    if (remember) sessions.save(result.credentials);
                     else sessions.clear();
                     tab = 0;
                     show(Screen.DASHBOARD);
@@ -405,12 +409,14 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void refreshAccount(String phone, String cookie) {
+    private void refreshAccount(Credentials session) {
         io.execute(() -> {
-            VodafoneClient.Result result = client.refresh(phone, cookie);
+            VodafoneClient.Result result = client.refresh(session);
             runOnUiThread(() -> {
                 if (result.ok()) {
                     account = result.account;
+                    credentials = result.credentials;
+                    if (remember) sessions.save(result.credentials);
                     show(Screen.DASHBOARD);
                 } else {
                     account = null;
@@ -425,6 +431,7 @@ public final class MainActivity extends Activity {
     private void signOut() {
         sessions.clear();
         account = null;
+        credentials = null;
         passwordValue = "";
         signInFailure = null;
         show(Screen.SIGN_IN);
@@ -588,7 +595,7 @@ public final class MainActivity extends Activity {
 
     private Account shownAccount() {
         if (account != null) return account;
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.FIXTURE_LOGIN) {
             return new Account("حساب تجريبي", SAMPLE_NUMBER, SAMPLE_PLAN, "فليكس", REMAINING, TOTAL,
                     SAMPLE_RENEWAL, 26, SAMPLE_BALANCE, "جنيه");
         }
@@ -606,9 +613,9 @@ public final class MainActivity extends Activity {
         if (!busy && signInFailure != null) add(content, center(errorMessage(signInFailure), 14, weak, false));
         gap(content, 32);
         add(content, button("جرب تاني", true, () -> {
-            SessionStore.Session session = sessions.load();
+            Credentials session = credentials != null ? credentials : sessions.load();
             if (session == null) show(Screen.SIGN_IN);
-            else refreshAccount(session.phone, session.cookie);
+            else refreshAccount(session);
         }));
         gap(content, 10);
         add(content, button("تسجيل الخروج", false, this::signOut));

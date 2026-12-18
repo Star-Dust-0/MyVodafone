@@ -11,6 +11,14 @@ android {
         versionCode 1
         versionName '0.1'
     }
+    buildTypes {
+        debug {
+            buildConfigField "boolean", "FIXTURE_LOGIN", "true"
+        }
+        release {
+            buildConfigField "boolean", "FIXTURE_LOGIN", "false"
+        }
+    }
     buildFeatures {
         buildConfig true
     }

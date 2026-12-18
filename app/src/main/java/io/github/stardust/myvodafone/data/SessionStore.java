@@ -14,23 +14,12 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * Keeps the signed-in session between launches, encrypted with a key held in the Android keystore.
- * The password itself is never written anywhere.
+ * Only the refresh token is stored; the password itself is never written anywhere.
  */
 public final class SessionStore {
-    public static final class Session {
-        public final String phone;
-        public final String cookie;
-
-        Session(String phone, String cookie) {
-            this.phone = phone;
-            this.cookie = cookie;
-        }
-    }
-
     private static final String PREFS = "session";
     private static final String ENTRY = "payload";
     private static final String KEY_ALIAS = "myvodafone.session";
-    private static final String SEPARATOR = "\n";
 
     private final SharedPreferences prefs;
 
@@ -38,7 +27,7 @@ public final class SessionStore {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    public Session load() {
+    public Credentials load() {
         String stored = prefs.getString(ENTRY, null);
         if (stored == null) return null;
         try {
@@ -47,9 +36,9 @@ public final class SessionStore {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, raw, 1, ivLength));
             String plain = new String(cipher.doFinal(raw, 1 + ivLength, raw.length - 1 - ivLength), "UTF-8");
-            int split = plain.indexOf(SEPARATOR);
-            if (split <= 0) return null;
-            return new Session(plain.substring(0, split), plain.substring(split + 1));
+            String[] parts = plain.split("\n", -1);
+            if (parts.length < 4) return null;
+            return new Credentials(parts[0], parts[1], parts[2], Long.parseLong(parts[3]));
         } catch (Exception unusable) {
             // A keystore key that no longer exists, or a payload from another install: start over.
             clear();
@@ -57,12 +46,14 @@ public final class SessionStore {
         }
     }
 
-    public void save(String phone, String cookie) {
+    public void save(Credentials credentials) {
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key());
             byte[] iv = cipher.getIV();
-            byte[] body = cipher.doFinal((phone + SEPARATOR + cookie).getBytes("UTF-8"));
+            String plain = credentials.phone + "\n" + credentials.accessToken + "\n"
+                    + credentials.refreshToken + "\n" + credentials.expiresAt;
+            byte[] body = cipher.doFinal(plain.getBytes("UTF-8"));
             byte[] packed = new byte[1 + iv.length + body.length];
             packed[0] = (byte) iv.length;
             System.arraycopy(iv, 0, packed, 1, iv.length);
