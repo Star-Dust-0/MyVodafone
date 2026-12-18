@@ -1,5 +1,7 @@
 package io.github.stardust.myvodafone.data;
 
+import android.util.Base64;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -13,7 +15,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -310,7 +311,7 @@ public final class VodafoneClient {
         String[] parts = jwt.split("\\.");
         if (parts.length < 2) return null;
         try {
-            byte[] payload = Base64.getUrlDecoder().decode(parts[1]);
+            byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
             JSONObject json = new JSONObject(new String(payload, StandardCharsets.UTF_8));
             String value = json.optString(name, null);
             return value == null || value.isEmpty() ? null : value;
@@ -322,12 +323,12 @@ public final class VodafoneClient {
     private static String randomVerifier() {
         byte[] bytes = new byte[48];
         new SecureRandom().nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return Base64.encodeToString(bytes, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
     }
 
     private static String challenge(String verifier) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+        return Base64.encodeToString(digest, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
     }
 
     private static String unescape(String value) {
