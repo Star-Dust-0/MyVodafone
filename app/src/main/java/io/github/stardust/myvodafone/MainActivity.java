@@ -271,7 +271,7 @@ public final class MainActivity extends Activity {
         LinearLayout wordmark = column();
         add(wordmark, text("My Vodafone", 18, ink, true));
         gap(wordmark, 2);
-        add(wordmark, text("حسابك في ڤودافون مصر · عرض تجريبي", 12, weak, false));
+        add(wordmark, text("حسابك في ڤودافون مصر", 12, weak, false));
         brand.addView(wordmark, new LinearLayout.LayoutParams(0, WRAP, 1));
         add(content, brand);
         gap(content, 43);
@@ -928,7 +928,7 @@ public final class MainActivity extends Activity {
         add(content, scroll);
         gap(content, 18);
         if (planSelection != 0) {
-            add(content, empty(PLANS[planSelection], "مافيش بيانات للقسم ده في العرض التجريبي.", "mobile"));
+            add(content, empty(PLANS[planSelection], "مافيش بيانات للقسم ده.", "mobile"));
             return;
         }
         Account shown = shownAccount();
@@ -1042,7 +1042,7 @@ public final class MainActivity extends Activity {
         popup.setElevation(dp(14));
         popup.setOnDismissListener(() -> stage.removeView(dim));
         menuItem(items, popup, "الإعدادات", () -> show(Screen.SETTINGS));
-        menuItem(items, popup, "المساعدة", () -> message("المساعدة", "استخدم حساب العرض التجريبي لتصفح الواجهة. لا تدخل بيانات حساب حقيقية."));
+        menuItem(items, popup, "المساعدة", () -> message("المساعدة", "ادخل برقم موبايلك وكلمة المرور بتاعة حسابك في ڤودافون. التطبيق بيقرأ بياناتك ومش بينفذ أي إجراء على حسابك."));
         menuItem(items, popup, "عن التطبيق", () -> message("My Vodafone", "عرض مستقل وغير رسمي لتصميم One UI بالعربية. التطبيق غير مرتبط بڤودافون ولا يستخدم أي بيانات حساب أو خدمات حقيقية."));
         menuItem(items, popup, "تسجيل الخروج", this::signOut);
         popup.showAsDropDown(anchor, 0, dp(5), Gravity.LEFT);
@@ -1076,7 +1076,7 @@ public final class MainActivity extends Activity {
     }
 
     private void unavailable(String feature) {
-        message(feature, "الخدمة دي مش متاحة في العرض التجريبي. التطبيق مش بينفذ أي إجراء على حساب ڤودافون.");
+        message(feature, "الخدمة دي مش متاحة في التطبيق. التطبيق بيقرأ حسابك بس ومش بينفذ أي إجراء على ڤودافون.");
     }
 
     private interface MenuClick { void run(View anchor); }
