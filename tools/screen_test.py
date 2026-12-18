@@ -131,24 +131,30 @@ def exercise_gestures():
     (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
 
 
+def scroll_window(package):
+    """One identical vertical scroll gesture, measured on its own."""
+    shell('dumpsys', 'gfxinfo', package, 'reset')
+    swipe(412, 1000, 412, 560)
+    time.sleep(0.9)
+    swipe(412, 560, 412, 1000)
+    time.sleep(0.9)
+    return shell('dumpsys', 'gfxinfo', package)
+
+
 def baseline():
-    """Measure the same gestures on a stock system app in this same emulator."""
+    """Measure the same scroll gesture on a stock system app in this same emulator."""
     shell('am', 'start', '-a', 'android.settings.SETTINGS')
     time.sleep(4)
-    shell('dumpsys', 'gfxinfo', 'com.android.settings', 'reset')
-    swipe(412, 900, 412, 420)
-    time.sleep(1.2)
-    swipe(412, 420, 412, 900)
-    time.sleep(1.2)
-    text = shell('dumpsys', 'gfxinfo', 'com.android.settings')
+    text = scroll_window('com.android.settings')
     (EVIDENCE / 'system-baseline-frame-stats.txt').write_text(text)
     shell('am', 'force-stop', 'com.android.settings')
     return text
 
 
-def performance_report(app_text, system_text):
-    lines = ['Rendering comparison from the same Android 35 emulator session.', '']
-    for label, text in (('MyVodafone', app_text), ('Stock system Settings', system_text)):
+def performance_report(app_text, app_scroll_text, system_text):
+    lines = ['Rendering comparison from the same Android 35 emulator session.', '',
+             'A. Full flow (tab slide, tap, dialog open, edge-back gesture):', '']
+    for label, text in (('MyVodafone', app_text),):
         total = re.search(r'Total frames rendered: (\d+)', text)
         janky = re.search(r'Janky frames: (\d+) \((\d+\.\d+)%\)', text)
         median = re.search(r'50th percentile: (\d+)ms', text)
@@ -157,6 +163,20 @@ def performance_report(app_text, system_text):
                      f'janky {janky.group(1) + " (" + janky.group(2) + "%)" if janky else "n/a"}, '
                      f'median {median.group(1) + "ms" if median else "n/a"}, '
                      f'median GPU {gpu.group(1) + "ms" if gpu else "n/a"}')
+    lines += ['', 'B. One identical vertical scroll gesture on the heaviest screen:', '']
+    for label, text in (('MyVodafone home', app_scroll_text), ('Stock system Settings', system_text)):
+        total = re.search(r'Total frames rendered: (\d+)', text)
+        janky = re.search(r'Janky frames: (\d+) \((\d+\.\d+)%\)', text)
+        median = re.search(r'50th percentile: (\d+)ms', text)
+        gpu = re.search(r'50th gpu percentile: (\d+)ms', text)
+        lines.append(f'{label}: frames {total.group(1) if total else "n/a"}, '
+                     f'janky {janky.group(1) + " (" + janky.group(2) + "%)" if janky else "n/a"}, '
+                     f'median {median.group(1) + "ms" if median else "n/a"}, '
+                     f'median GPU {gpu.group(1) + "ms" if gpu else "n/a"}')
+    scroll_frames = re.search(r'Total frames rendered: (\d+)', app_scroll_text)
+    if not scroll_frames or int(scroll_frames.group(1)) < 15:
+        lines += ['', 'Caveat: the home screen recorded very few frames in the scroll window, '
+                      'so it may not have scrolled; treat section B as inconclusive.']
     lines += ['', 'The system app is the reference for this emulator: it renders with no app code of ours involved.']
     (EVIDENCE / 'performance-comparison.txt').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
@@ -178,8 +198,12 @@ def main():
         mode('light', False)
         mode('dark', True)
         exercise_gestures()
+        tab('الرئيسية')
+        time.sleep(1)
+        app_scroll_text = scroll_window(APP)
+        (EVIDENCE / 'scroll-frame-stats.txt').write_text(app_scroll_text)
         system_text = baseline()
-        performance_report((EVIDENCE / 'gesture-frame-stats.txt').read_text(), system_text)
+        performance_report((EVIDENCE / 'gesture-frame-stats.txt').read_text(), app_scroll_text, system_text)
     except Exception:
         (EVIDENCE / 'failure-screen.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
         raise
