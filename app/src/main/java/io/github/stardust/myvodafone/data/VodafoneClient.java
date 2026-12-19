@@ -147,6 +147,7 @@ public final class VodafoneClient {
     private static final String PLAN_URL =
             "https://web.vodafone.com.eg/o/VodafoneDDLRecordRest/records/get/en/233987/PlanID/";
     private static final String PLAN_VERSION = "?v=26.12.17.1_production";
+    private static final String SITE_ORIGIN = "https://web.vodafone.com.eg";
     private static final int TIMEOUT_MS = 25_000;
     private static final String BROWSER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; SM-S721B) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -305,6 +306,9 @@ public final class VodafoneClient {
         headers.put("msisdn", msisdn);
         headers.put("clientId", "WebsiteConsumer");
         headers.put("Accept", "application/json");
+        // The edge refuses a data call that does not carry the site's own Referer, so send what the page sends.
+        headers.put("Referer", SITE_ORIGIN + "/spa/myHome");
+        headers.put("Origin", SITE_ORIGIN);
 
         Response usage = send("GET", USAGE_URL
                 + "?bucket.product.publicIdentifier=" + enc(msisdn) + "&@type=aggregated", null, headers, true);
@@ -320,7 +324,11 @@ public final class VodafoneClient {
 
         String planBody = "";
         if (serviceClass != null) {
-            Response plan = send("GET", PLAN_URL + enc(serviceClass) + PLAN_VERSION, null, null, true);
+            Map<String, String> planHeaders = new LinkedHashMap<>();
+            planHeaders.put("Accept", "application/json");
+            planHeaders.put("Referer", SITE_ORIGIN + "/spa/myHome");
+            planHeaders.put("Origin", SITE_ORIGIN);
+            Response plan = send("GET", PLAN_URL + enc(serviceClass) + PLAN_VERSION, null, planHeaders, true);
             diag.add("plan record", plan);
             if (plan.code == 200) planBody = plan.body;
         }

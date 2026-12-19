@@ -40,13 +40,13 @@ jobs:
           "$bt/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$tmp/aligned.apk"
           mkdir -p signed
           "$bt/apksigner" sign --ks "$tmp/signing.p12" --ks-type PKCS12 --ks-key-alias morphe \
-            --ks-pass pass: --key-pass pass: --out signed/MyVodafone-0.3.apk "$tmp/aligned.apk"
-          "$bt/apksigner" verify --verbose --print-certs signed/MyVodafone-0.3.apk | tee "$tmp/cert.txt"
+            --ks-pass pass: --key-pass pass: --out signed/MyVodafone-0.4.apk "$tmp/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs signed/MyVodafone-0.4.apk | tee "$tmp/cert.txt"
           expected=0a8b609561f299eaba4518c57e558d506e3991bd0ac551cc167716241adad55f
           actual=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2)}' "$tmp/cert.txt")
           [[ "$actual" == "$expected" ]] || { echo 'Unexpected signing certificate'; exit 1; }
-          "$bt/aapt" dump badging signed/MyVodafone-0.3.apk | sed -n '1p' | grep -F "versionName='0.3'"
-          (cd signed; sha256sum MyVodafone-0.3.apk > MyVodafone-0.3.apk.sha256)
+          "$bt/aapt" dump badging signed/MyVodafone-0.4.apk | sed -n '1p' | grep -F "versionName='0.4'"
+          (cd signed; sha256sum MyVodafone-0.4.apk > MyVodafone-0.4.apk.sha256)
       - name: Enable emulator hardware acceleration
         run: |
           test -e /dev/kvm
@@ -54,7 +54,7 @@ jobs:
       - name: Verify the signed APK on Android 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          APK_PATH: signed/MyVodafone-0.3.apk
+          APK_PATH: signed/MyVodafone-0.4.apk
         with:
           api-level: 35
           target: default
@@ -64,10 +64,10 @@ jobs:
           script: python3 tools/release_smoke_test.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MyVodafone-0.3-signed
+          name: MyVodafone-0.4-signed
           path: |
-            signed/MyVodafone-0.3.apk
-            signed/MyVodafone-0.3.apk.sha256
+            signed/MyVodafone-0.4.apk
+            signed/MyVodafone-0.4.apk.sha256
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
