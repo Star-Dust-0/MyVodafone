@@ -320,6 +320,12 @@ public final class MainActivity extends Activity
             @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                 return false;
             }
+
+            // A WebView with history of its own answers the system back gesture itself, so Back
+            // walked inside the page instead of leaving it. One entry, one way out: the app's bar.
+            @Override public void onPageFinished(WebView view, String url) {
+                view.clearHistory();
+            }
         });
         column.addView(siteWeb, new LinearLayout.LayoutParams(MATCH, 0, 1f));
         siteWeb.loadUrl(SITE_ORIGIN + sitePath);
