@@ -12,6 +12,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -32,12 +34,12 @@ import io.github.stardust.myvodafone.data.Account;
 import io.github.stardust.myvodafone.data.AccountCache;
 import io.github.stardust.myvodafone.data.Credentials;
 import io.github.stardust.myvodafone.data.LoginError;
+import io.github.stardust.myvodafone.data.SessionCookies;
 import io.github.stardust.myvodafone.data.SessionStore;
 import io.github.stardust.myvodafone.data.VodafoneClient;
 import io.github.stardust.myvodafone.ui.HomeScreen;
 import io.github.stardust.myvodafone.ui.MoreScreen;
 import io.github.stardust.myvodafone.ui.PlanScreen;
-import io.github.stardust.myvodafone.ui.RechargeScreen;
 import io.github.stardust.myvodafone.ui.SignInScreen;
 import io.github.stardust.myvodafone.ui.ServicesScreen;
 import io.github.stardust.myvodafone.ui.UiKit;
@@ -50,9 +52,8 @@ import io.github.stardust.myvodafone.ui.UiKit;
  * changes it is opened on the operator's own site in the browser.
  */
 public final class MainActivity extends Activity
-        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, ServicesScreen.Host,
-        RechargeScreen.Host, MoreScreen.Host {
-    private enum Screen { SIGN_IN, DASHBOARD, RECHARGE }
+        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, ServicesScreen.Host, MoreScreen.Host {
+    private enum Screen { SIGN_IN, DASHBOARD, SITE }
 
     private static final String[] TABS = {"الرئيسية", "الباقة", "الخدمات", "المزيد"};
     private static final String[] TAB_ICONS = {"home", "mobile", "bars", "menu"};
@@ -150,8 +151,7 @@ public final class MainActivity extends Activity
     }
 
     private void goBack() {
-        if (screen == Screen.RECHARGE) {
-            if (rechargeScreen != null && rechargeScreen.stepBack()) return;
+        if (screen == Screen.SITE) {
             show(Screen.DASHBOARD);
         } else if (screen == Screen.DASHBOARD && tab != 0) {
             selectTab(0);
@@ -172,6 +172,11 @@ public final class MainActivity extends Activity
 
     private void rebuild() {
         pageScroll = null;
+        if (siteWeb != null) {
+            siteWeb.stopLoading();
+            siteWeb.destroy();
+            siteWeb = null;
+        }
         kit = new UiKit(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(kit.bg);
@@ -194,7 +199,7 @@ public final class MainActivity extends Activity
         setContentView(root);
         applySystemBarAppearance();
         if (screen == Screen.SIGN_IN) signIn();
-        else if (screen == Screen.RECHARGE) recharge();
+        else if (screen == Screen.SITE) sitePage();
         else dashboard();
         root.requestFocus();
         root.post(this::applySystemBarAppearance);
@@ -271,12 +276,42 @@ public final class MainActivity extends Activity
         new SignInScreen(this, kit, this).build(content);
     }
 
-    private RechargeScreen rechargeScreen;
+    /** The page the app opens inside itself: the site's own screen, under the app's own bar. */
+    private WebView siteWeb;
+    private String sitePath = "/spa/myHome";
+    private String siteTitle = "ڤودافون";
 
-    private void recharge() {
-        LinearLayout content = scroller(stage, 20, 34);
-        rechargeScreen = new RechargeScreen(this, kit, this);
-        rechargeScreen.build(content);
+    private void openInApp(String path, String title) {
+        sitePath = path == null || path.isEmpty() ? "/spa/myHome" : path;
+        siteTitle = title == null || title.isEmpty() ? "ڤودافون" : title;
+        show(Screen.SITE);
+    }
+
+    private void sitePage() {
+        LinearLayout column = kit.column();
+        column.setBackgroundColor(kit.bg);
+        stage.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
+        LinearLayout bar = kit.header(siteTitle, true, null, () -> show(Screen.DASHBOARD));
+        kit.pad(bar, 20, 8, 20, 8);
+        column.addView(bar, new LinearLayout.LayoutParams(MATCH, WRAP));
+        siteWeb = new WebView(this);
+        WebSettings settings = siteWeb.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setGeolocationEnabled(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (Build.VERSION.SDK_INT >= 26) settings.setSafeBrowsingEnabled(true);
+        android.webkit.CookieManager cookies = android.webkit.CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(siteWeb, true);
+        // The client's cookies and the WebView's are separate stores; hand over what the app has so
+        // the page can start from the same session, and let the site's own sign-in cover the rest.
+        SessionCookies.share("vodafone.com.eg");
+        siteWeb.setBackgroundColor(kit.bg);
+        column.addView(siteWeb, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        siteWeb.loadUrl(SITE_ORIGIN + sitePath);
     }
 
     private FrameLayout pageLayer, navLayer;
@@ -778,14 +813,7 @@ public final class MainActivity extends Activity
     @Override public void onOpenSite() { openSite(SITE_HOME, "حسابي على موقع ڤودافون"); }
 
     @Override public void onOpenSitePage(String path, String title) {
-        openSite(SITE_ORIGIN + path, title);
-    }
-
-    @Override public void onRecharge() { show(Screen.RECHARGE); }
-
-    @Override public void onLeaveRecharge() {
-        tab = 2;
-        show(Screen.DASHBOARD);
+        openInApp(path, title);
     }
 
     @Override public void onCharge() { openSite(SITE_HOME, "شحن"); }

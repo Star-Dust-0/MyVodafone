@@ -10,12 +10,15 @@ A services tab and a recharge screen, both built from what the account really re
   appear as an empty card.
 - **Products the line does not carry** are named in their own section, with the site's own answer,
   instead of being hidden or guessed at.
-- **Recharge screen.** The current balance, the amount typed or picked from 20/50/100/200, the
-  payment method, and a review step that repeats the number, the amount, the method and where the
-  fee comes from. Nothing is charged from a tap: the app sends no recharge of its own, and the fee
-  and total are the ones the operator's own page shows before it takes anything.
-- **Back from the review** returns to the amount rather than leaving the screen, so a mistyped
-  figure costs one tap to fix.
+- **Recharge and balance transfer open inside the app.** The operator's own recharge page and
+  balance-transfer page now open in the app, under the app's own bar with its back control and its
+  light and dark theme: no browser chrome, no address bar, no jump out to a browser. The pages do
+  the whole job themselves, including any one-time code the site asks for, so nothing about the
+  amount, the fee or the confirmation is invented by this app. The transfer entry says what the
+  site itself says: up to 50 EGP per transfer, 2% with a 0.20 EGP minimum.
+- **Session sharing.** The cookies the app's own sign-in already holds are handed to the in-app
+  page, so it starts from the same session where the site allows it; where the site still asks, its
+  own sign-in appears inside the app rather than throwing the person out to a browser.
 - **Balance figures read in ink**, not the alert colour: a prepaid balance is a figure, not a
   warning.
 - Every screenshot in the README is regenerated from the build that produced this version.
