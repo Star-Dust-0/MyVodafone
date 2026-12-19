@@ -82,11 +82,43 @@ def back():
     time.sleep(0.35)
 
 
+def dismiss_system_dialogs():
+    """A cold emulator sometimes puts an unrelated "isn't responding" dialog over everything."""
+    for label in ('Wait', 'Close app', 'انتظار', 'إغلاق التطبيق'):
+        try:
+            nodes = [n for n in tree().iter('node') if n.get('text') == label]
+        except Exception:
+            return
+        for node in nodes:
+            bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
+            shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
+            time.sleep(1)
+
+
+def launch():
+    shell('am', 'force-stop', APP)
+    time.sleep(1)
+    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
+    time.sleep(1)
+
+
+def open_sign_in(name):
+    """Starts the app and retries once if the system, not the app, was in the way."""
+    launch()
+    try:
+        shot(f'{name}-01-signin', 'تسجيل الدخول')
+    except AssertionError:
+        dismiss_system_dialogs()
+        launch()
+        shot(f'{name}-01-signin', 'تسجيل الدخول')
+
+
 def mode(name, night):
     shell('am', 'force-stop', APP)
     shell('cmd', 'uimode', 'night', 'yes' if night else 'no')
-    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
-    shot(f'{name}-01-signin', 'تسجيل الدخول')
+    time.sleep(2)
+    dismiss_system_dialogs()
+    open_sign_in(name)
     fill(0, '01012345678')
     fill(1, 'demo1234')
     shell('input', 'keyevent', '111')
@@ -188,6 +220,9 @@ def main():
     shell('am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', 'clock', '-e', 'hhmm', '2051')
     adb('logcat', '-c')
     adb('install', '-r', APK)
+    shell('input', 'keyevent', '3')
+    time.sleep(5)
+    dismiss_system_dialogs()
     try:
         mode('light', False)
         mode('dark', True)

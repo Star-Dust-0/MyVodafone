@@ -12,6 +12,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import io.github.stardust.myvodafone.BuildConfig;
 import io.github.stardust.myvodafone.R;
 import io.github.stardust.myvodafone.ToggleSwitch;
 
@@ -105,12 +106,21 @@ public final class SignInScreen {
         String failure = host.failureMessage();
         if (failure != null) {
             kit.gap(content, 12);
-            kit.add(content, errorNote(failure));
+            TextView note = errorNote(failure);
+            kit.add(content, note);
             if (host.hasDiagnostics()) {
-                kit.gap(content, 4);
-                TextView details = kit.link("تفاصيل المحاولة", host::onShowDiagnostics);
-                details.setTextSize(12);
-                kit.add(content, details);
+                if (BuildConfig.DEBUG) {
+                    kit.gap(content, 4);
+                    TextView details = kit.link("تفاصيل المحاولة", host::onShowDiagnostics);
+                    details.setTextSize(12);
+                    kit.add(content, details);
+                } else {
+                    // Release: nothing on screen points at it; a long press on the message opens it.
+                    note.setOnLongClickListener(v -> {
+                        host.onShowDiagnostics();
+                        return true;
+                    });
+                }
             }
         }
         kit.gap(content, 14);
