@@ -126,7 +126,7 @@ def mode(name, night):
     tap('دخول')
     shot(f'{name}-03-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-04-plan', 'الوحدات المتبقية')
+    shot(f'{name}-04-plan', 'نظام الحساب')
     tab('المزيد')
     shot(f'{name}-05-more', 'إدارة الحساب')
     tap('مظهر التطبيق')
@@ -146,7 +146,7 @@ def mode(name, night):
 def exercise_gestures():
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     swipe(220, 620, 630, 620)
-    wait_for('الوحدات المتبقية')
+    wait_for('نظام الحساب')
     swipe(630, 620, 220, 620)
     wait_for('الباقة الحالية')
     tab('المزيد')

@@ -23,7 +23,7 @@ public final class DemoData {
         buckets.add(new UsageBucket("FLEX", "فليكسات", "فليكس", 2849, 2850, 1, "20 يناير 2027", 26));
         buckets.add(new UsageBucket("MI", "الإنترنت", "ميجابايت", 15360, 20480, 5120, "20 يناير 2027", 26));
         buckets.add(new UsageBucket("VOICE", "الدقائق", "دقيقة", 420, 500, 80, "20 يناير 2027", 26));
-        return new Account("حساب تجريبي", "01X XXX XXXX", "فليكس 70", "5.0", "جنيه", buckets,
+        return new Account("محمد النجار", "01012345678", "فليكس 70", "5.0", "جنيه", buckets,
                 System.currentTimeMillis());
     }
 }
