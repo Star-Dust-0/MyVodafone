@@ -49,8 +49,9 @@ public final class ServicesScreen {
         if (!shown.balance.isEmpty()) {
             LinearLayout money = kit.column();
             kit.card(money);
+            // Ink, not the accent: a normal balance is a figure, not a warning.
             kit.listItem(money, "wallet", "رصيد الشحن", null,
-                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), true, false, null);
+                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), false, false, null);
             kit.add(content, money);
         }
 

@@ -45,8 +45,9 @@ public final class PlanScreen {
         kit.listItem(rows, "mobile", "نظام الحساب", null, shown.planName, false, false, null);
         if (!shown.balance.isEmpty()) {
             kit.divider(rows);
+            // Ink, not the accent: a normal balance is a figure, not a warning.
             kit.listItem(rows, "wallet", "الرصيد", null,
-                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), true, false, null);
+                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), false, false, null);
         }
         kit.add(content, rows);
         kit.gap(content, 15);
