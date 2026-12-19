@@ -48,7 +48,8 @@ public final class UsageBucket {
 
     /** The remaining amount with the unit it is counted in, megabytes shown as gigabytes once they reach 1024. */
     public String remainingText() {
-        if (remaining < 0) return "−" + format(Math.abs(remaining)) + " " + unitLabel;
+        // The mark before the digits keeps the minus on the left in a right-to-left line.
+        if (remaining < 0) return "\u200E−" + format(Math.abs(remaining)) + " " + unitLabel;
         if (isData() && remaining >= 1024) {
             return String.format(Locale.US, "%.1f جيجابايت", remaining / 1024f);
         }

@@ -110,7 +110,7 @@ public class DashboardParserTest {
         assertTrue(bucket.negative());
         assertFalse(bucket.hasTotal());
         assertEquals(0f, bucket.progress(), 0.001f);
-        assertEquals("−49 فليكس", bucket.remainingText());
+        assertEquals("\u200E−49 فليكس", bucket.remainingText());
     }
 
     @Test public void takesThePlanFromAList() {
