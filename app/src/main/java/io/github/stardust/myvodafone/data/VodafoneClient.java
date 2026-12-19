@@ -311,6 +311,8 @@ public final class VodafoneClient {
             usage = send("GET", USAGE_URL
                     + "?bucket.product.publicIdentifier=" + enc(number) + "&@type=aggregated", null, headers, true);
             diag.add("usage report (" + variants[i] + ")", usage);
+            diag.addNote("request headers", usage.sent);
+            diag.addNote("msisdn", shape(number));
             if (usage.code != 555 && usage.code != 403 && !looksLikeEdgeRejection(usage.body)) break;
             if (i == variants.length - 1) {
                 diag.blocked = true;
@@ -376,14 +378,17 @@ public final class VodafoneClient {
         final String url;
         final String contentType;
         final String note;
+        final String sent;
 
-        Response(int code, String body, String location, String url, String contentType, String note) {
+        Response(int code, String body, String location, String url, String contentType, String note,
+                 String sent) {
             this.code = code;
             this.body = body;
             this.location = location;
             this.url = url;
             this.contentType = contentType;
             this.note = note;
+            this.sent = sent;
         }
     }
 
@@ -407,7 +412,7 @@ public final class VodafoneClient {
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
         } catch (IOException unreachable) {
-            return new Response(0, "", null, url, null, unreachable.getClass().getSimpleName());
+            return new Response(0, "", null, url, null, unreachable.getClass().getSimpleName(), "");
         }
         try {
             connection.setRequestMethod(method);
@@ -430,15 +435,45 @@ public final class VodafoneClient {
                     out.write(payload);
                 }
             }
+            String sent = describeRequest(connection);
             int code = connection.getResponseCode();
             InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
             return new Response(code, read(stream), connection.getHeaderField("Location"), url,
-                    connection.getHeaderField("Content-Type"), "");
+                    connection.getHeaderField("Content-Type"), "", sent);
         } catch (IOException offline) {
-            return new Response(0, "", null, url, null, offline.getClass().getSimpleName());
+            return new Response(0, "", null, url, null, offline.getClass().getSimpleName(), "");
         } finally {
             connection.disconnect();
         }
+    }
+
+    /** The headers this request actually carries, with the token and the number reduced to their shape. */
+    private static String describeRequest(HttpURLConnection connection) {
+        StringBuilder out = new StringBuilder();
+        try {
+            for (Map.Entry<String, List<String>> header : connection.getRequestProperties().entrySet()) {
+                String name = header.getKey();
+                String value = header.getValue() == null || header.getValue().isEmpty()
+                        ? "" : header.getValue().get(0);
+                if ("Authorization".equalsIgnoreCase(name)) {
+                    value = value.startsWith("Bearer ") ? "Bearer …" : "…";
+                } else if ("msisdn".equalsIgnoreCase(name)) {
+                    value = shape(value);
+                }
+                if (out.length() > 0) out.append(" | ");
+                out.append(name).append(": ").append(value);
+            }
+        } catch (Exception unavailable) {
+            return "headers unavailable";
+        }
+        return out.toString();
+    }
+
+    /** A description of the number's form without printing it. */
+    private static String shape(String number) {
+        if (number == null) return "none";
+        String prefix = number.startsWith("20") ? "20" : number.startsWith("0") ? "0" : "other";
+        return number.length() + " digits starting " + prefix;
     }
 
     private static String resolve(String base, String location) {
