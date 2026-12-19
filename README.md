@@ -13,10 +13,11 @@ An Arabic, right-to-left Android client for your own Vodafone Egypt account.
 | Screen | What you get |
 | --- | --- |
 | Sign in | Your mobile number and password, entered on your own device |
-| Home | Your plan, the remaining allowance out of the total, days to renewal, and your balance |
-| Plan | The same allowance broken into its own card and rows |
-| Reports | A local demonstration of the eight-digit gate; detailed reports are not available |
-| More | Services and payment entries, plus light and dark appearance |
+| Home | Your plan, the allowance it leads with out of the total, days to renewal, your balance, and three real services: refresh, nearest branch, and your account on the site |
+| Plan | Every allowance the account reports, each on its own card: flexes, internet, minutes, messages, plus the balance |
+| More | Refreshing, opening your account on the site, the nearest branch, appearance, help and privacy, about, and signing out |
+
+Anything that changes the account - charging, changing a plan, paying, transferring - opens the operator's own site in your browser, where it belongs. The app itself only reads.
 
 The interface is Arabic right-to-left and follows your system's text size. Light and dark appearance can follow your device or be selected in the app.
 
@@ -24,18 +25,25 @@ The interface is Arabic right-to-left and follows your system's text size. Light
 
 - The app signs in the same way the website does: it asks the identity service for a sign-in page, posts your number and password to that page, and exchanges the returned code for a token.
 - Your password is never written to storage, never logged, and is not kept in memory after the sign-in finishes.
-- Only a refresh token is kept, encrypted with a key that lives in the Android keystore. Signing out deletes it.
+- Only the tokens are kept, encrypted with a key that lives in the Android keystore. Signing out deletes them.
 - Every read is a plain GET of the usage report and the plan record. Nothing is written to your account.
+
+**If the site's edge refuses the app**, a second route signs in through the site's own page inside the app: you type your number and password on Vodafone's page itself, and the app reads the dashboard data that page loads. The page is locked to `https://web.vodafone.com.eg`, file and content access are off, and mixed content is refused.
+
+**What it keeps on your phone**
+
+- The last reading, so the app opens with your figures instead of a spinner. Home says how old that reading is, and a refresh replaces it.
+- The session tokens, encrypted as above. Signing out clears both the tokens and the cached reading.
 
 **If something does not work**, the app says which part failed: the number shape, the number or password, the connection, or the site having changed. It never shows placeholder figures in place of your account.
 
 ## Build
 
 ```
-./gradlew assembleRelease
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
 ```
 
-Release builds talk only to the live account. Debug builds can be built with a compile-time flag that fills the screens with sample figures so the interface can be exercised without signing in.
+Release builds are minified and shrunk, talk only to the live account, and carry no sample figures at all. Debug builds include a fixtures class in `app/src/debug` so the screens can be exercised on an emulator without signing in.
 
 ## License
 

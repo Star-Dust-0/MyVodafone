@@ -529,7 +529,7 @@ public final class VodafoneClient {
     }
 
     /** The login form's own action URL, so the post goes where the site's page would send it. */
-    private static String formAction(String html) {
+    static String formAction(String html) {
         if (html == null) return null;
         Matcher login = FORM.matcher(html);
         if (login.find()) return unescape(login.group(1));
@@ -551,7 +551,7 @@ public final class VodafoneClient {
         return body.toString();
     }
 
-    private static String hiddenFields(String html) {
+    static String hiddenFields(String html) {
         StringBuilder fields = new StringBuilder();
         Matcher inputs = INPUT.matcher(html == null ? "" : html);
         while (inputs.find()) {
@@ -569,17 +569,22 @@ public final class VodafoneClient {
         return fields.toString();
     }
 
-    private static String authorizationCode(Response posted) {
-        if (posted.location != null) {
-            Matcher match = CODE.matcher(posted.location);
+    static String authorizationCode(Response posted) {
+        return authorizationCode(posted.location, posted.body);
+    }
+
+    /** The code arrives either in the redirect's Location or in a page that carries it. */
+    static String authorizationCode(String location, String body) {
+        if (location != null) {
+            Matcher match = CODE.matcher(location);
             if (match.find()) return match.group(1);
         }
-        Matcher match = CODE.matcher(posted.body == null ? "" : posted.body);
+        Matcher match = CODE.matcher(body == null ? "" : body);
         return match.find() ? match.group(1) : null;
     }
 
     /** Their edge answers a refused client with an HTML rejection page, not a clean status. */
-    private static boolean looksLikeEdgeRejection(String body) {
+    static boolean looksLikeEdgeRejection(String body) {
         if (body == null || body.isEmpty()) return false;
         String lower = body.toLowerCase();
         return lower.contains("request rejected")
@@ -589,24 +594,8 @@ public final class VodafoneClient {
                 || (lower.contains("<html") && lower.contains("blocked"));
     }
 
-    private static String claim(String jwt, String name) {
-        if (jwt == null) return null;
-        String[] parts = jwt.split("\\.");
-        if (parts.length < 2) return null;
-        try {
-            byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-            JSONObject json = new JSONObject(new String(payload, StandardCharsets.UTF_8));
-            // The account identifiers are nested in userInfo; a few are also top level.
-            JSONObject info = json.optJSONObject("userInfo");
-            if (info != null) {
-                String nested = info.optString(name, null);
-                if (nested != null && !nested.isEmpty()) return nested;
-            }
-            String value = json.optString(name, null);
-            return value == null || value.isEmpty() ? null : value;
-        } catch (Exception unreadable) {
-            return null;
-        }
+    static String claim(String jwt, String name) {
+        return Jwt.claim(jwt, name);
     }
 
     /** A posted form that no longer matches the session cookie comes back as their own error page. */
