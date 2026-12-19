@@ -82,11 +82,43 @@ def back():
     time.sleep(0.35)
 
 
+def dismiss_system_dialogs():
+    """A cold emulator sometimes puts an unrelated "isn't responding" dialog over everything."""
+    for label in ('Wait', 'Close app', 'انتظار', 'إغلاق التطبيق'):
+        try:
+            nodes = [n for n in tree().iter('node') if n.get('text') == label]
+        except Exception:
+            return
+        for node in nodes:
+            bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
+            shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
+            time.sleep(1)
+
+
+def launch():
+    shell('am', 'force-stop', APP)
+    time.sleep(1)
+    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
+    time.sleep(1)
+
+
+def open_sign_in(name):
+    """Starts the app and retries once if the system, not the app, was in the way."""
+    launch()
+    try:
+        shot(f'{name}-01-signin', 'تسجيل الدخول')
+    except AssertionError:
+        dismiss_system_dialogs()
+        launch()
+        shot(f'{name}-01-signin', 'تسجيل الدخول')
+
+
 def mode(name, night):
     shell('am', 'force-stop', APP)
     shell('cmd', 'uimode', 'night', 'yes' if night else 'no')
-    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
-    shot(f'{name}-01-signin', 'تسجيل الدخول')
+    time.sleep(2)
+    dismiss_system_dialogs()
+    open_sign_in(name)
     fill(0, '01012345678')
     fill(1, 'demo1234')
     shell('input', 'keyevent', '111')
@@ -94,35 +126,20 @@ def mode(name, night):
     tap('دخول')
     shot(f'{name}-03-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-04-plan', 'الوحدات المتبقية')
-    tap('DSL')
-    wait_for('مافيش بيانات للقسم ده في العرض التجريبي.')
-    tap('فليكس')
-    wait_for('الوحدات المتبقية')
-    tab('التقارير')
-    shot(f'{name}-05-reports', 'محمية بكود تحقق')
-    tap('تفاصيل المكالمات')
-    shot(f'{name}-02-otp', 'كود التحقق')
-    if not night:
-        tap('تأكيد')
-        wait_for('راجع الكود التجريبي المكتوب فوق.')
-        tap('كود التحقق التجريبي، 8 أرقام من اليسار إلى اليمين', attribute='content-desc')
-        shell('input', 'text', '13572468')
-        back()  # first Back closes the keyboard, not the verification screen
-        tap('تأكيد')
-        wait_for('التقارير التفصيلية مش متاحة في العرض التجريبي. مافيش بيانات حساب حقيقية هنا.')
-        tap('حسنًا')
-    else:
-        back()
-    wait_for('محمية بكود تحقق')
+    shot(f'{name}-04-plan', 'نظام الحساب')
     tab('المزيد')
-    shot(f'{name}-06-more', 'الشحن والدفع')
-    tap('الخيارات', attribute='content-desc')
-    wait_for('الإعدادات')
-    tap('الإعدادات')
-    shot(f'{name}-07-settings', 'مظهر التطبيق')
+    shot(f'{name}-05-more', 'إدارة الحساب')
+    tap('مظهر التطبيق')
+    wait_for('حسب النظام')
+    shot(f'{name}-06-appearance', 'حسب النظام')
     back()
-    wait_for('الشحن والدفع')
+    wait_for('إدارة الحساب')
+    tap('تسجيل الخروج')
+    question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
+    wait_for(question)
+    shot(f'{name}-07-signout', question)
+    tap('إلغاء')
+    wait_for('إدارة الحساب')
     back()
     wait_for('الباقة الحالية')
 
@@ -130,15 +147,14 @@ def mode(name, night):
 def exercise_gestures():
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     swipe(220, 620, 630, 620)
-    wait_for('الوحدات المتبقية')
+    wait_for('نظام الحساب')
     swipe(630, 620, 220, 620)
     wait_for('الباقة الحالية')
-    tab('التقارير')
-    tap('تفاصيل المكالمات')
-    wait_for('كود التحقق')
+    tab('المزيد')
+    wait_for('إدارة الحساب')
     # Gestural navigation is enabled, so an edge swipe invokes the platform back callback.
     swipe(822, 755, 425, 760)
-    wait_for('محمية بكود تحقق')
+    wait_for('الباقة الحالية')
     (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
 
 
@@ -205,6 +221,9 @@ def main():
     shell('am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', 'clock', '-e', 'hhmm', '2051')
     adb('logcat', '-c')
     adb('install', '-r', APK)
+    shell('input', 'keyevent', '3')
+    time.sleep(5)
+    dismiss_system_dialogs()
     try:
         mode('light', False)
         mode('dark', True)

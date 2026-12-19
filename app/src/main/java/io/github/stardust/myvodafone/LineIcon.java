@@ -7,11 +7,11 @@ import android.graphics.Path;
 import android.view.View;
 
 /** Small line icons drawn with a consistent 24-point grid and rounded caps. */
-final class LineIcon extends View {
+public final class LineIcon extends View {
     private final String glyph;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    LineIcon(Context context, String glyph, int color) {
+    public LineIcon(Context context, String glyph, int color) {
         super(context);
         this.glyph = glyph;
         p.setColor(color);
@@ -47,6 +47,8 @@ final class LineIcon extends View {
             case "shield": curve(c, path -> { path.moveTo(12,3); path.lineTo(20,6); path.lineTo(20,12); path.quadTo(19,18,12,21); path.quadTo(5,18,4,12); path.lineTo(4,6); path.close(); }); poly(c,8,12,11,15,16,9); break;
             case "eye": curve(c, path -> { path.moveTo(2,12); path.quadTo(12,-1,22,12); path.quadTo(12,25,2,12); path.close(); }); c.drawCircle(12,12,3,p); break;
             case "group": c.drawCircle(9,7,3.5f,p); c.drawArc(2,12,16,25,180,180,false,p); c.drawArc(11,3.5f,19,11,280,170,false,p); curve(c,path->{ path.moveTo(17,13); path.quadTo(22,14,22,19); }); break;
+            case "refresh": c.drawArc(4,4,20,20,50,280,false,p); poly(c,17,1,21,5,16,8); break;
+            case "external": poly(c,13,4,20,4,20,11); poly(c,20,4,11,13); poly(c,17,13,17,20,4,20,4,7,10,7); break;
             case "store": poly(c,4,4,20,4,22,10,20,13,16,12,12,13,8,12,4,13,2,10,4,4); poly(c,4,13,4,21,20,21,20,13); poly(c,9,21,9,15,15,15,15,21); break;
             case "phone": curve(c,path->{ path.moveTo(5,4); path.lineTo(9,8); path.lineTo(7,11); path.quadTo(9,15,13,17); path.lineTo(16,14); path.lineTo(21,17); path.lineTo(20,20); path.quadTo(17,23,11,19); path.quadTo(5,16,3,9); path.quadTo(2,6,5,4); path.close(); }); break;
             default: c.drawCircle(12,12,8,p); break;

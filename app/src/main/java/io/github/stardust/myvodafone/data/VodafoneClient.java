@@ -149,6 +149,8 @@ public final class VodafoneClient {
     private static final String PLAN_VERSION = "?v=26.12.17.1_production";
     private static final String SITE_ORIGIN = "https://web.vodafone.com.eg";
     private static final int TIMEOUT_MS = 25_000;
+    /** A page that answers with something huge cannot be allowed to fill the phone's memory. */
+    private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
     private static final String BROWSER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; SM-S721B) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/126.0.0.0 Mobile Safari/537.36";
@@ -167,12 +169,32 @@ public final class VodafoneClient {
                     + "خطأ في اسم المستخدم|اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
             Pattern.CASE_INSENSITIVE);
 
+    /** Parses a dashboard the WebView fallback captured, so both routes read figures the same way. */
+    public static Account accountFrom(String usageJson, String planJson, String phone, String msisdn) {
+        return DashboardParser.parse(usageJson, planJson, phone, msisdn, null);
+    }
+
     /** True once the request shapes below are real; the client sends nothing before that. */
     public static boolean configured() { return true; }
 
+    /** One jar per process, installed once: the identity service binds its login form to its cookie. */
+    private static CookieManager jar;
+
     public VodafoneClient() {
-        // One jar for every step: the identity service binds its login form to the cookie it sets.
-        CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+        synchronized (VodafoneClient.class) {
+            if (jar == null) {
+                jar = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+                CookieHandler.setDefault(jar);
+            }
+        }
+    }
+
+    /** Drops every cookie the site set, for a sign-out. */
+    public static void forgetSession() {
+        synchronized (VodafoneClient.class) {
+            jar = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+            CookieHandler.setDefault(jar);
+        }
     }
 
     public Result signIn(String phone, String password) {
@@ -331,9 +353,16 @@ public final class VodafoneClient {
             planHeaders.put("Accept", "application/json");
             planHeaders.put("Referer", SITE_ORIGIN + "/spa/myHome");
             planHeaders.put("Origin", SITE_ORIGIN);
+            // The plan record is optional: the versioned path first, then the plain one, and a miss is fine.
             Response plan = send("GET", PLAN_URL + enc(serviceClass) + PLAN_VERSION, null, planHeaders, true);
             diag.add("plan record", plan);
-            if (plan.code == 200) planBody = plan.body;
+            if (plan.code == 200) {
+                planBody = plan.body;
+            } else {
+                Response plain = send("GET", PLAN_URL + enc(serviceClass), null, planHeaders, true);
+                diag.add("plan record (no version)", plain);
+                if (plain.code == 200) planBody = plain.body;
+            }
         }
 
         Account account = DashboardParser.parse(usage.body, planBody, credentials.phone, msisdn, ratePlan);
@@ -490,13 +519,17 @@ public final class VodafoneClient {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[8192];
             int count;
-            while ((count = in.read(chunk)) > 0) buffer.write(chunk, 0, count);
+            while ((count = in.read(chunk)) > 0) {
+                int room = MAX_BODY_BYTES - buffer.size();
+                if (room <= 0) break;
+                buffer.write(chunk, 0, Math.min(count, room));
+            }
             return buffer.toString("UTF-8");
         }
     }
 
     /** The login form's own action URL, so the post goes where the site's page would send it. */
-    private static String formAction(String html) {
+    static String formAction(String html) {
         if (html == null) return null;
         Matcher login = FORM.matcher(html);
         if (login.find()) return unescape(login.group(1));
@@ -518,7 +551,7 @@ public final class VodafoneClient {
         return body.toString();
     }
 
-    private static String hiddenFields(String html) {
+    static String hiddenFields(String html) {
         StringBuilder fields = new StringBuilder();
         Matcher inputs = INPUT.matcher(html == null ? "" : html);
         while (inputs.find()) {
@@ -536,17 +569,22 @@ public final class VodafoneClient {
         return fields.toString();
     }
 
-    private static String authorizationCode(Response posted) {
-        if (posted.location != null) {
-            Matcher match = CODE.matcher(posted.location);
+    static String authorizationCode(Response posted) {
+        return authorizationCode(posted.location, posted.body);
+    }
+
+    /** The code arrives either in the redirect's Location or in a page that carries it. */
+    static String authorizationCode(String location, String body) {
+        if (location != null) {
+            Matcher match = CODE.matcher(location);
             if (match.find()) return match.group(1);
         }
-        Matcher match = CODE.matcher(posted.body == null ? "" : posted.body);
+        Matcher match = CODE.matcher(body == null ? "" : body);
         return match.find() ? match.group(1) : null;
     }
 
     /** Their edge answers a refused client with an HTML rejection page, not a clean status. */
-    private static boolean looksLikeEdgeRejection(String body) {
+    static boolean looksLikeEdgeRejection(String body) {
         if (body == null || body.isEmpty()) return false;
         String lower = body.toLowerCase();
         return lower.contains("request rejected")
@@ -556,24 +594,8 @@ public final class VodafoneClient {
                 || (lower.contains("<html") && lower.contains("blocked"));
     }
 
-    private static String claim(String jwt, String name) {
-        if (jwt == null) return null;
-        String[] parts = jwt.split("\\.");
-        if (parts.length < 2) return null;
-        try {
-            byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
-            JSONObject json = new JSONObject(new String(payload, StandardCharsets.UTF_8));
-            // The account identifiers are nested in userInfo; a few are also top level.
-            JSONObject info = json.optJSONObject("userInfo");
-            if (info != null) {
-                String nested = info.optString(name, null);
-                if (nested != null && !nested.isEmpty()) return nested;
-            }
-            String value = json.optString(name, null);
-            return value == null || value.isEmpty() ? null : value;
-        } catch (Exception unreadable) {
-            return null;
-        }
+    static String claim(String jwt, String name) {
+        return Jwt.claim(jwt, name);
     }
 
     /** A posted form that no longer matches the session cookie comes back as their own error page. */

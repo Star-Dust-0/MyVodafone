@@ -6,7 +6,10 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
+import org.json.JSONObject;
+
 import java.security.KeyStore;
+import java.security.UnrecoverableKeyException;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -14,7 +17,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * Keeps the signed-in session between launches, encrypted with a key held in the Android keystore.
- * Only the refresh token is stored; the password itself is never written anywhere.
+ * Only the tokens are stored; the password itself is never written anywhere. The payload is explicit
+ * JSON, so a token the site did not send is stored as a missing field rather than the text "null".
  */
 public final class SessionStore {
     private static final String PREFS = "session";
@@ -36,11 +40,17 @@ public final class SessionStore {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, raw, 1, ivLength));
             String plain = new String(cipher.doFinal(raw, 1 + ivLength, raw.length - 1 - ivLength), "UTF-8");
-            String[] parts = plain.split("\n", -1);
-            if (parts.length < 4) return null;
-            return new Credentials(parts[0], parts[1], parts[2], Long.parseLong(parts[3]));
+            JSONObject json = new JSONObject(plain);
+            String phone = json.optString("phone", "");
+            String access = json.optString("access", "");
+            if (phone.isEmpty() || access.isEmpty()) {
+                clear();
+                return null;
+            }
+            String refresh = json.has("refresh") ? json.optString("refresh", "") : "";
+            return new Credentials(phone, access, refresh.isEmpty() ? null : refresh, json.optLong("expires", 0));
         } catch (Exception unusable) {
-            // A keystore key that no longer exists, or a payload from another install: start over.
+            // A key the device invalidated, a payload from another install, or damaged bytes: start over.
             clear();
             return null;
         }
@@ -51,9 +61,12 @@ public final class SessionStore {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key());
             byte[] iv = cipher.getIV();
-            String plain = credentials.phone + "\n" + credentials.accessToken + "\n"
-                    + credentials.refreshToken + "\n" + credentials.expiresAt;
-            byte[] body = cipher.doFinal(plain.getBytes("UTF-8"));
+            JSONObject json = new JSONObject();
+            json.put("phone", credentials.phone == null ? "" : credentials.phone);
+            json.put("access", credentials.accessToken == null ? "" : credentials.accessToken);
+            if (credentials.refreshToken != null) json.put("refresh", credentials.refreshToken);
+            json.put("expires", credentials.expiresAt);
+            byte[] body = cipher.doFinal(json.toString().getBytes("UTF-8"));
             byte[] packed = new byte[1 + iv.length + body.length];
             packed[0] = (byte) iv.length;
             System.arraycopy(iv, 0, packed, 1, iv.length);
@@ -71,7 +84,14 @@ public final class SessionStore {
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        if (store.containsAlias(KEY_ALIAS)) return (SecretKey) store.getKey(KEY_ALIAS, null);
+        if (store.containsAlias(KEY_ALIAS)) {
+            try {
+                return (SecretKey) store.getKey(KEY_ALIAS, null);
+            } catch (UnrecoverableKeyException invalidated) {
+                // The key was invalidated (a new lock screen, a restored backup): drop it and make a new one.
+                store.deleteEntry(KEY_ALIAS);
+            }
+        }
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(KEY_ALIAS,
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)

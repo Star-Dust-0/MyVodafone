@@ -8,15 +8,14 @@ android {
         applicationId 'io.github.stardust.myvodafone'
         minSdk 24
         targetSdk 36
-        versionCode 5
-        versionName '0.5'
+        versionCode 10
+        versionName '1.0.0'
     }
     buildTypes {
-        debug {
-            buildConfigField "boolean", "FIXTURE_LOGIN", "true"
-        }
         release {
-            buildConfigField "boolean", "FIXTURE_LOGIN", "false"
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
     buildFeatures {
@@ -26,4 +25,13 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    // A real JSON implementation on the unit-test classpath, so the parser tests read actual JSON.
+    testImplementation 'org.json:json:20240303'
 }
