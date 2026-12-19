@@ -135,8 +135,9 @@ def mode(name, night):
     back()
     wait_for('إدارة الحساب')
     tap('تسجيل الخروج')
-    wait_for('هل تريد تسجيل الخروج؟')
-    shot(f'{name}-07-signout', 'هل تريد تسجيل الخروج؟')
+    question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
+    wait_for(question)
+    shot(f'{name}-07-signout', question)
     tap('إلغاء')
     wait_for('إدارة الحساب')
     back()
