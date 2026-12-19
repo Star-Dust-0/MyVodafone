@@ -301,24 +301,25 @@ public final class VodafoneClient {
             return Result.fail(LoginError.SITE, diag);
         }
 
-        Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("Authorization", "Bearer " + credentials.accessToken);
-        headers.put("msisdn", msisdn);
-        headers.put("clientId", "WebsiteConsumer");
-        headers.put("Accept", "application/json");
-        // The edge refuses a data call that does not carry the site's own Referer, so send what the page sends.
-        headers.put("Referer", SITE_ORIGIN + "/spa/myHome");
-        headers.put("Origin", SITE_ORIGIN);
-
-        Response usage = send("GET", USAGE_URL
-                + "?bucket.product.publicIdentifier=" + enc(msisdn) + "&@type=aggregated", null, headers, true);
-        diag.add("usage report", usage);
+        // The edge insists on a specific header set for these calls; try the closest-to-the-page shape
+        // first and step through the remaining ordinary variants, recording each answer.
+        Response usage = null;
+        String[] variants = {"page", "page+origin", "page+typed-number", "page+no-content-type"};
+        for (int i = 0; i < variants.length; i++) {
+            Map<String, String> headers = dataHeaders(credentials.accessToken, msisdn, variants[i], credentials.phone);
+            String number = variants[i].endsWith("typed-number") ? credentials.phone : msisdn;
+            usage = send("GET", USAGE_URL
+                    + "?bucket.product.publicIdentifier=" + enc(number) + "&@type=aggregated", null, headers, true);
+            diag.add("usage report (" + variants[i] + ")", usage);
+            if (usage.code != 555 && usage.code != 403 && !looksLikeEdgeRejection(usage.body)) break;
+            if (i == variants.length - 1) {
+                diag.blocked = true;
+                return Result.fail(LoginError.BLOCKED, diag);
+            }
+        }
+        if (usage == null) return Result.fail(LoginError.NETWORK, diag);
         if (usage.code == 0) return Result.fail(LoginError.NETWORK, diag);
         if (usage.code == 401) return Result.fail(LoginError.PASSWORD, diag);
-        if (usage.code == 555 || usage.code == 403 || looksLikeEdgeRejection(usage.body)) {
-            diag.blocked = true;
-            return Result.fail(LoginError.BLOCKED, diag);
-        }
         if (usage.code >= 500) return Result.fail(LoginError.SERVER, diag);
         if (usage.code >= 400) return Result.fail(LoginError.SITE, diag);
 
@@ -339,6 +340,20 @@ public final class VodafoneClient {
             return Result.fail(LoginError.SITE, diag);
         }
         return Result.ok(account, credentials, diag);
+    }
+
+    /** The ordinary header set a page on the site sends with one of these calls. */
+    private static Map<String, String> dataHeaders(String token, String msisdn, String variant, String typed) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Authorization", "Bearer " + token);
+        headers.put("msisdn", variant.endsWith("typed-number") && typed != null ? typed : msisdn);
+        headers.put("clientId", "WebsiteConsumer");
+        headers.put("Accept", "application/json");
+        headers.put("Referer", SITE_ORIGIN + "/spa/myHome");
+        headers.put("Accept-Language", "ar-EG,ar;q=0.9,en;q=0.8");
+        if (!variant.endsWith("no-content-type")) headers.put("Content-Type", "application/json");
+        if (variant.contains("origin")) headers.put("Origin", SITE_ORIGIN);
+        return headers;
     }
 
     private static Credentials credentialsFrom(Response token, String phone) {
