@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -26,19 +26,49 @@ jobs:
         run: |
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
-      - name: Exercise the app on Android 35
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 35
-          target: default
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: false
-          script: python3 tools/screen_test.py
+      - name: Boot the emulator and capture the screens
+        env:
+          AVD_NAME: screenshot-api35
+          SYSTEM_IMAGE: system-images;android-35;google_apis;x86_64
+        run: |
+          set -euo pipefail
+          # avdmanager and the emulator must agree on one directory, so it is created before either runs.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          printf '%s\n%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          sdkmanager "emulator" "$SYSTEM_IMAGE"
+          echo no | avdmanager create avd -n "$AVD_NAME" -k "$SYSTEM_IMAGE" -d pixel_6 --force
+          if ! emulator -list-avds | grep -Fxq "$AVD_NAME"; then
+            echo "::error::The AVD $AVD_NAME was not created in $ANDROID_AVD_HOME"
+            emulator -list-avds || true
+            ls -la "$ANDROID_AVD_HOME" || true
+            exit 1
+          fi
+          nohup emulator -avd "$AVD_NAME" -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -accel on > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          booted=""
+          for _ in $(seq 1 90); do
+            booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$booted" = "1" ] && break
+            sleep 2
+          done
+          if [ "$booted" != "1" ]; then
+            echo "::error::The emulator did not finish booting"
+            tail -60 "$RUNNER_TEMP/emulator.log" || true
+            exit 1
+          fi
+          adb shell input keyevent 82 || true
+          python3 tools/screen_test.py
+      - name: Stop the emulator
+        if: always()
+        run: adb emu kill || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: android-screen-evidence
           path: evidence/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 7

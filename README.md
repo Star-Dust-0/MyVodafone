@@ -1,50 +1,62 @@
 <div align="center">
 
+<img src="docs/icon.png" width="96" alt="My Vodafone icon">
+
 # My Vodafone
 
-An Arabic, right-to-left Android client for your own Vodafone Egypt account.
+**Your Vodafone Egypt account, in Arabic, on your own phone.**
 
 </div>
 
-**Unofficial.** This app is not affiliated with Vodafone. It signs in to Vodafone Egypt's own site with the number and password you type, and shows the figures that account already reports. It never recharges, transfers, subscribes or changes anything.
+My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone Egypt account the way the website shows it: your plan, what is left of it, the days until it renews, and your balance. It is an unofficial, read-only client - not affiliated with Vodafone - and it never changes anything on your account. Anything that does - charging, changing a plan, paying, transferring - opens Vodafone's own site in your browser, where it belongs.
 
-**What it does**
+**Features**
 
-| Screen | What you get |
+| | |
 | --- | --- |
-| Sign in | Your mobile number and password, entered on your own device |
-| Home | Your plan, the allowance it leads with out of the total, days to renewal, your balance, and three real services: refresh, nearest branch, and your account on the site |
-| Plan | Every allowance the account reports, each on its own card: flexes, internet, minutes, messages, plus the balance |
-| More | Refreshing, opening your account on the site, the nearest branch, appearance, help and privacy, about, and signing out |
+| Your plan at a glance | The allowance your line leads with, how much of it is left, and the days until renewal |
+| Every allowance, separately | Flexes, internet, minutes and messages each on their own card, with the balance, for whatever kind of line you have |
+| Opens where you left it | The last reading is kept, so the app shows your figures immediately and says how old they are while it refreshes |
+| Three real services | Refresh, the nearest branch, and your account on Vodafone's site - nothing that only pretends to work |
+| Arabic, right to left | Built for Arabic, follows your system text size, and has light and dark appearance |
+| Nothing stored in the open | Your password is never written anywhere; the session is encrypted with a key held by the phone, and signing out clears it |
 
-Anything that changes the account - charging, changing a plan, paying, transferring - opens the operator's own site in your browser, where it belongs. The app itself only reads.
+<div align="center">
 
-The interface is Arabic right-to-left and follows your system's text size. Light and dark appearance can follow your device or be selected in the app.
+| Sign in | Home |
+| --- | --- |
+| <img src="docs/screenshots/light-signin.png" width="260"> | <img src="docs/screenshots/light-home.png" width="260"> |
+| **Plan** | **More** |
+| <img src="docs/screenshots/light-plan.png" width="260"> | <img src="docs/screenshots/light-more.png" width="260"> |
 
-**How it handles your password**
+| Sign in (dark) | Home (dark) |
+| --- | --- |
+| <img src="docs/screenshots/dark-signin.png" width="260"> | <img src="docs/screenshots/dark-home.png" width="260"> |
+| **Plan (dark)** | **More (dark)** |
+| <img src="docs/screenshots/dark-plan.png" width="260"> | <img src="docs/screenshots/dark-more.png" width="260"> |
 
-- The app signs in the same way the website does: it asks the identity service for a sign-in page, posts your number and password to that page, and exchanges the returned code for a token.
-- Your password is never written to storage, never logged, and is not kept in memory after the sign-in finishes.
-- Only the tokens are kept, encrypted with a key that lives in the Android keystore. Signing out deletes them.
-- Every read is a plain GET of the usage report and the plan record. Nothing is written to your account.
+</div>
 
-**If the site's edge refuses the app**, a second route signs in through the site's own page inside the app: you type your number and password on Vodafone's page itself, and the app reads the dashboard data that page loads. The page is locked to `https://web.vodafone.com.eg`, file and content access are off, and mixed content is refused.
+**Download**
 
-**What it keeps on your phone**
+The current version is **1.0.0**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest) - download `MyVodafone-1.0.0.apk`, open it on your phone, and allow installing from that source when Android asks.
 
-- The last reading, so the app opens with your figures instead of a spinner. Home says how old that reading is, and a refresh replaces it.
-- The session tokens, encrypted as above. Signing out clears both the tokens and the cached reading.
+It needs Android 7.0 or newer and an internet connection. Your number and password go to Vodafone's own sign-in service, and nowhere else.
 
-**If something does not work**, the app says which part failed: the number shape, the number or password, the connection, or the site having changed. It never shows placeholder figures in place of your account.
+**Privacy**
 
-## Build
+- The app signs in the same way Vodafone's website does, and reads only the usage report and plan record that the site already shows you.
+- Your password is never stored, never logged, and is gone from memory once the sign-in finishes.
+- The session is kept encrypted with a key that lives in the phone's keystore. Signing out deletes the session and the saved reading.
+- If Vodafone's site blocks the app's own requests, the app can sign you in through Vodafone's page inside the app instead, restricted to `https://web.vodafone.com.eg`.
 
-```
-./gradlew testDebugUnitTest lintDebug assembleDebug assembleRelease
-```
+**Credits**
 
-Release builds are minified and shrunk, talk only to the live account, and carry no sample figures at all. Debug builds include a fixtures class in `app/src/debug` so the screens can be exercised on an emulator without signing in.
+- Developer: محمد النجار
+- Brought to you by [Instinct](https://instinct.com)
 
-## License
+<div align="center">
 
-Source code is MIT-licensed. Vodafone's name and marks belong to their respective owners and are not covered by this license. [Noto Sans Arabic](licenses/NotoSansArabic-OFL.txt) is distributed under the SIL Open Font License.
+*My Vodafone is an unofficial client. Vodafone's name and marks belong to Vodafone.*
+
+</div>

@@ -249,8 +249,15 @@ public final class MainActivity extends Activity
         else goBack();
     }
 
+    /** Builds a page and keeps the scroll view the host saves and restores. */
+    private LinearLayout scroller(FrameLayout parent, int margin, int bottom) {
+        LinearLayout content = kit.scroller(parent, margin, bottom);
+        pageScroll = kit.scroll;
+        return content;
+    }
+
     private void signIn() {
-        LinearLayout content = kit.scroller(stage, 20, 18);
+        LinearLayout content = scroller(stage, 20, 18);
         new SignInScreen(this, kit, this).build(content);
     }
 
@@ -268,7 +275,7 @@ public final class MainActivity extends Activity
 
     /** Shown when there is no account to draw yet: fetching, or the last attempt failed. */
     private void dashboardPending() {
-        LinearLayout content = kit.scroller(stage, 20, 40);
+        LinearLayout content = scroller(stage, 20, 40);
         kit.gap(content, 60);
         kit.centeredView(content, kit.iconBubble("lock", kit.accentWash, kit.accentInk, 74, 26));
         kit.gap(content, 24);
@@ -406,7 +413,7 @@ public final class MainActivity extends Activity
         pageLayer.removeAllViews();
         int margin = 20;
         int navClearance = 88 + Math.max(0, Math.round((getResources().getConfiguration().fontScale - 1) * 24));
-        LinearLayout content = kit.scroller(pageLayer, margin, navClearance);
+        LinearLayout content = scroller(pageLayer, margin, navClearance);
         ScrollView current = pageScroll;
         View title = kit.header(TABS[tab], false, this::menu, null);
         kit.add(content, title);
