@@ -2,6 +2,7 @@ package io.github.stardust.myvodafone.data;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -75,6 +76,41 @@ public class DashboardParserTest {
         assertNull(DashboardParser.parse("{not json", null, "01012345678", null, null));
         assertNull(DashboardParser.parse("[]", null, "01012345678", null, null));
         assertNull(DashboardParser.parse("[{\"@type\":\"FLEX\"}]", null, "01012345678", null, null));
+    }
+
+    @Test public void readsTheCountersThePortalReallySends() {
+        String body = "[{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-49,\"units\":\"DataFlexes\"}}]}]},"
+                + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-66,\"units\":\"VoiceFlexes\"}}]}]}]";
+        Account account = DashboardParser.parse(body, null, "01012345678", null, null);
+        assertNotNull(account);
+        assertEquals(2, account.buckets.size());
+        assertEquals("فليكسات إنترنت", account.buckets.get(0).titleAr);
+        assertEquals("فليكس", account.buckets.get(0).unitLabel);
+        assertEquals("فليكسات مكالمات", account.buckets.get(1).titleAr);
+    }
+
+    @Test public void anUnknownTypeStaysReadable() {
+        String body = "[{\"@type\":\"SOMETHING_NEW\",\"name\":\"باقة إضافية\",\"bucket\":[{\"bucketBalance\":"
+                + "[{\"remainingValue\":{\"amount\":5,\"units\":\"SOMETHING_NEW\"}}]}]}]";
+        Account account = DashboardParser.parse(body, null, "01012345678", null, null);
+        assertNotNull(account);
+        UsageBucket bucket = account.buckets.get(0);
+        assertFalse(bucket.titleAr.isEmpty());
+        assertNotEquals("OTHERS", bucket.titleAr);
+    }
+
+    @Test public void aNegativeRemainderClaimsNoFraction() {
+        String body = "[{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-49,\"units\":\"DataFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":49}}]}]}]";
+        Account account = DashboardParser.parse(body, null, "01012345678", null, null);
+        assertNotNull(account);
+        UsageBucket bucket = account.buckets.get(0);
+        assertTrue(bucket.negative());
+        assertFalse(bucket.hasTotal());
+        assertEquals(0f, bucket.progress(), 0.001f);
+        assertEquals("\u200E−49 فليكس", bucket.remainingText());
     }
 
     @Test public void takesThePlanFromAList() {

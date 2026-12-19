@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - release/1.0.0-plan
+      - 'hotfix/**'
   workflow_dispatch:
 
 permissions:

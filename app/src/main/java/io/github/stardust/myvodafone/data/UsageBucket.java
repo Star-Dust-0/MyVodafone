@@ -28,8 +28,18 @@ public final class UsageBucket {
 
     /** How full the remaining bar should be, clamped to a drawable range. */
     public float progress() {
-        if (total <= 0) return 0f;
+        if (total <= 0 || remaining <= 0) return 0f;
         return Math.max(0f, Math.min(1f, remaining / (float) total));
+    }
+
+    /** False when there is no allowance to draw a fraction of: a negative or empty balance. */
+    public boolean hasTotal() {
+        return total > 0 && remaining >= 0;
+    }
+
+    /** True when the account is over its allowance, which the screens say in words, not as a bar. */
+    public boolean negative() {
+        return remaining < 0;
     }
 
     public boolean isData() {
@@ -38,6 +48,8 @@ public final class UsageBucket {
 
     /** The remaining amount with the unit it is counted in, megabytes shown as gigabytes once they reach 1024. */
     public String remainingText() {
+        // The mark before the digits keeps the minus on the left in a right-to-left line.
+        if (remaining < 0) return "\u200E−" + format(Math.abs(remaining)) + " " + unitLabel;
         if (isData() && remaining >= 1024) {
             return String.format(Locale.US, "%.1f جيجابايت", remaining / 1024f);
         }

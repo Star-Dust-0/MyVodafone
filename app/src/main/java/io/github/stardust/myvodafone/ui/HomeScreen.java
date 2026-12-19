@@ -103,10 +103,17 @@ public final class HomeScreen {
             kit.add(box, kit.text("الحساب ده عليه رصيد بس، ومفيش باقة مسجّلة على الموقع.", 13, kit.weak, false));
         } else {
             kit.gap(box, 10);
-            kit.add(box, figure(primary, true));
+            TextView figure = kit.text(primary.remainingText(), 34, kit.ink, true);
+            figure.setMaxLines(1);
+            figure.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            kit.add(box, figure);
+            kit.gap(box, 2);
+            kit.add(box, kit.text(PlanScreen.figureCaption(primary), 13, kit.weak, true));
             kit.gap(box, 15);
-            kit.add(box, progress(primary));
-            kit.gap(box, 15);
+            if (primary.hasTotal()) {
+                kit.add(box, progress(primary));
+                kit.gap(box, 15);
+            }
             LinearLayout date = kit.row();
             date.addView(kit.text(primary.daysToRenewal + " يوم على التجديد", 12, kit.weak, false),
                     new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
@@ -138,22 +145,6 @@ public final class HomeScreen {
         money.addView(values, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         money.addView(kit.externalPill("شحن", kit.accentWash, kit.accentInk, 37, 68, host::onCharge));
         return money;
-    }
-
-    /** The big number and its caption for one allowance. */
-    private LinearLayout figure(UsageBucket bucket, boolean home) {
-        LinearLayout number = kit.row();
-        number.setGravity(Gravity.BOTTOM);
-        TextView main = kit.text(bucket.remainingText(), 40, kit.ink, true);
-        main.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
-        number.addView(main, new LinearLayout.LayoutParams(UiKit.WRAP, UiKit.WRAP));
-        kit.hgap(number, 8);
-        // totalText() already carries its unit, so the caption never repeats it.
-        TextView caption = kit.text(home ? "متبقية من " + bucket.totalText()
-                : "من " + bucket.totalText(), 14, kit.weak, true);
-        kit.pad(caption, 0, 0, 0, 7);
-        number.addView(caption, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
-        return number;
     }
 
     private FrameLayout progress(UsageBucket bucket) {
