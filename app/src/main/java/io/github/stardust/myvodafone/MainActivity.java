@@ -310,6 +310,17 @@ public final class MainActivity extends Activity
         // the page can start from the same session, and let the site's own sign-in cover the rest.
         SessionCookies.share("vodafone.com.eg");
         siteWeb.setBackgroundColor(kit.bg);
+        // Without a client of its own, the first redirect leaves the app for an external browser and
+        // the view stays blank. Every hop of the site's own flow stays in this view instead.
+        siteWeb.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return false;
+            }
+
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                return false;
+            }
+        });
         column.addView(siteWeb, new LinearLayout.LayoutParams(MATCH, 0, 1f));
         siteWeb.loadUrl(SITE_ORIGIN + sitePath);
     }
