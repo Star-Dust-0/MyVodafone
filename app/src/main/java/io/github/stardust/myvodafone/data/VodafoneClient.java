@@ -149,6 +149,8 @@ public final class VodafoneClient {
     private static final String PLAN_VERSION = "?v=26.12.17.1_production";
     private static final String SITE_ORIGIN = "https://web.vodafone.com.eg";
     private static final int TIMEOUT_MS = 25_000;
+    /** A page that answers with something huge cannot be allowed to fill the phone's memory. */
+    private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
     private static final String BROWSER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; SM-S721B) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/126.0.0.0 Mobile Safari/537.36";
@@ -167,12 +169,32 @@ public final class VodafoneClient {
                     + "خطأ في اسم المستخدم|اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
             Pattern.CASE_INSENSITIVE);
 
+    /** Parses a dashboard the WebView fallback captured, so both routes read figures the same way. */
+    public static Account accountFrom(String usageJson, String planJson, String phone, String msisdn) {
+        return DashboardParser.parse(usageJson, planJson, phone, msisdn, null);
+    }
+
     /** True once the request shapes below are real; the client sends nothing before that. */
     public static boolean configured() { return true; }
 
+    /** One jar per process, installed once: the identity service binds its login form to its cookie. */
+    private static CookieManager jar;
+
     public VodafoneClient() {
-        // One jar for every step: the identity service binds its login form to the cookie it sets.
-        CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+        synchronized (VodafoneClient.class) {
+            if (jar == null) {
+                jar = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+                CookieHandler.setDefault(jar);
+            }
+        }
+    }
+
+    /** Drops every cookie the site set, for a sign-out. */
+    public static void forgetSession() {
+        synchronized (VodafoneClient.class) {
+            jar = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+            CookieHandler.setDefault(jar);
+        }
     }
 
     public Result signIn(String phone, String password) {
@@ -331,9 +353,16 @@ public final class VodafoneClient {
             planHeaders.put("Accept", "application/json");
             planHeaders.put("Referer", SITE_ORIGIN + "/spa/myHome");
             planHeaders.put("Origin", SITE_ORIGIN);
+            // The plan record is optional: the versioned path first, then the plain one, and a miss is fine.
             Response plan = send("GET", PLAN_URL + enc(serviceClass) + PLAN_VERSION, null, planHeaders, true);
             diag.add("plan record", plan);
-            if (plan.code == 200) planBody = plan.body;
+            if (plan.code == 200) {
+                planBody = plan.body;
+            } else {
+                Response plain = send("GET", PLAN_URL + enc(serviceClass), null, planHeaders, true);
+                diag.add("plan record (no version)", plain);
+                if (plain.code == 200) planBody = plain.body;
+            }
         }
 
         Account account = DashboardParser.parse(usage.body, planBody, credentials.phone, msisdn, ratePlan);
@@ -490,7 +519,11 @@ public final class VodafoneClient {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[8192];
             int count;
-            while ((count = in.read(chunk)) > 0) buffer.write(chunk, 0, count);
+            while ((count = in.read(chunk)) > 0) {
+                int room = MAX_BODY_BYTES - buffer.size();
+                if (room <= 0) break;
+                buffer.write(chunk, 0, Math.min(count, room));
+            }
             return buffer.toString("UTF-8");
         }
     }

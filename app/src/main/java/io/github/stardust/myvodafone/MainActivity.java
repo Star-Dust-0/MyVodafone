@@ -37,7 +37,9 @@ import java.util.Locale;
 import io.github.stardust.myvodafone.data.Account;
 import io.github.stardust.myvodafone.data.Credentials;
 import io.github.stardust.myvodafone.data.LoginError;
+import io.github.stardust.myvodafone.data.AccountCache;
 import io.github.stardust.myvodafone.data.SessionStore;
+import io.github.stardust.myvodafone.data.UsageBucket;
 import io.github.stardust.myvodafone.data.VodafoneClient;
 
 /** Native Arabic account client: signs in to the operator's own site and shows the figures it reports. */
@@ -62,6 +64,9 @@ public final class MainActivity extends Activity {
     private final int[] scrollOffsets = new int[3];
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
     private SessionStore sessions;
+    private AccountCache cache;
+    private android.app.Dialog browserDialog;
+    private VodafoneWebFallback browserFallback;
     private VodafoneClient client;
     private Account account;
     private Credentials credentials;
@@ -99,6 +104,7 @@ public final class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         sessions = new SessionStore(this);
+        cache = AccountCache.forContext(this);
         client = new VodafoneClient();
         Credentials restored = saved == null ? sessions.load() : null;
         if (restored != null) {
@@ -106,6 +112,8 @@ public final class MainActivity extends Activity {
             phoneValue = restored.phone;
             screen = Screen.DASHBOARD;
         }
+        // The last reading opens the app with figures straight away; the refresh below replaces it.
+        if (account == null && restored != null) account = cache.load();
         rebuild();
         if (restored != null) refreshAccount(restored);
     }
@@ -291,6 +299,11 @@ public final class MainActivity extends Activity {
         TextView submit = button(busy ? "بيدخل…" : "دخول", true, this::submit);
         if (busy) submit.setEnabled(false);
         add(content, submit);
+        gap(content, 10);
+        TextView browserSignIn = center("الدخول عبر متصفح التطبيق", 14, accentInk, true);
+        action(browserSignIn, this::openBrowserSignIn);
+        browserSignIn.setMinHeight(dp(42));
+        add(content, browserSignIn);
         gap(content, 13);
         TextView signup = center("معندكش حساب؟ تسجيل حساب جديد", 14, accentInk, true);
         action(signup, () -> openSite(SITE_PORTAL, "تسجيل حساب جديد"));
@@ -386,13 +399,21 @@ public final class MainActivity extends Activity {
                     passwordValue = "";
                     if (remember) sessions.save(result.credentials);
                     else sessions.clear();
+                    cache.save(result.account);
                     tab = 0;
                     show(Screen.DASHBOARD);
                 } else {
-                    passwordValue = "";
+                    if (result.error != LoginError.NETWORK && result.error != LoginError.SERVER
+                            && result.error != LoginError.SESSION) {
+                        passwordValue = "";
+                    }
                     signInFailure = result.error;
                     lastDiagnostics = result.diagnostics;
                     show(Screen.SIGN_IN);
+                    if (result.error == LoginError.BLOCKED) {
+                        // The edge refused the app's own requests: sign in through the site's own page.
+                        openBrowserSignIn();
+                    }
                 }
             });
         });
@@ -406,6 +427,7 @@ public final class MainActivity extends Activity {
                     account = result.account;
                     credentials = result.credentials;
                     if (remember) sessions.save(result.credentials);
+                    cache.save(result.account);
                     show(Screen.DASHBOARD);
                 } else {
                     account = null;
@@ -416,6 +438,68 @@ public final class MainActivity extends Activity {
                 }
             });
         });
+    }
+
+    /** The site's own page in a WebView, for when the edge refuses the app's plain requests. */
+    private void openBrowserSignIn() {
+        if (browserDialog != null) return;
+        browserFallback = new VodafoneWebFallback(this, phoneValue, new VodafoneWebFallback.Listener() {
+            @Override public void onAccount(Account found) {
+                closeBrowserSignIn();
+                account = found;
+                cache.save(found);
+                signInFailure = null;
+                tab = 0;
+                show(Screen.DASHBOARD);
+            }
+
+            @Override public void onProblem(String problem) {
+                message("الدخول عبر متصفح التطبيق", problem);
+            }
+        });
+        LinearLayout box = column();
+        box.setBackgroundColor(bg);
+        LinearLayout bar = row();
+        pad(bar, 16, 12, 16, 12);
+        addInline(bar, text("الدخول عبر متصفح التطبيق", 16, ink, true));
+        stretch(bar);
+        bar.addView(pill("إغلاق", soft, ink, 38, 19, this::closeBrowserSignIn));
+        add(box, bar);
+        TextView hint = text("سجّل دخولك هنا زي الموقع بالظبط. التطبيق هيقرأ بيانات حسابك أول ما الصفحة تفتحها، "
+                + "وكلمة المرور بتتكتب على صفحة ڤودافون نفسها.", 12, weak, false);
+        pad(hint, 16, 0, 16, 10);
+        add(box, hint);
+        box.addView(browserFallback.view(), new LinearLayout.LayoutParams(MATCH, MATCH));
+        browserDialog = new android.app.Dialog(this);
+        browserDialog.setContentView(box);
+        browserDialog.setCancelable(true);
+        browserDialog.setOnDismissListener(dialog -> {
+            if (browserFallback != null) {
+                browserFallback.destroy();
+                browserFallback = null;
+            }
+            browserDialog = null;
+        });
+        browserDialog.show();
+        if (browserDialog.getWindow() != null) {
+            browserDialog.getWindow().setLayout(MATCH, MATCH);
+            browserDialog.getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        }
+        browserFallback.load();
+    }
+
+    private void closeBrowserSignIn() {
+        if (browserDialog != null) browserDialog.dismiss();
+    }
+
+    /** How old the reading on screen is, so a cached copy is never passed off as live. */
+    private static String relativeAge(long readAtMillis) {
+        if (readAtMillis <= 0) return "—";
+        long age = Math.max(0, System.currentTimeMillis() - readAtMillis);
+        if (age < 60_000L) return "دلوقتي";
+        if (age < 3_600_000L) return (age / 60_000L) + " دقيقة";
+        if (age < 86_400_000L) return (age / 3_600_000L) + " ساعة";
+        return (age / 86_400_000L) + " يوم";
     }
 
     /** Reads the figures again with the session already on this phone. */
@@ -505,6 +589,8 @@ public final class MainActivity extends Activity {
 
     private void signOut() {
         sessions.clear();
+        cache.clear();
+        VodafoneClient.forgetSession();
         account = null;
         credentials = null;
         passwordValue = "";
@@ -755,6 +841,10 @@ public final class MainActivity extends Activity {
 
     private void home(LinearLayout content) {
         add(content, accountCard());
+        gap(content, 6);
+        TextView updated = text("آخر تحديث: " + relativeAge(shownAccount().readAtMillis), 11, weak, false);
+        pad(updated, 4, 0, 4, 0);
+        add(content, updated);
         gap(content, 12);
         add(content, usageCard(true));
         gap(content, 12);
@@ -818,42 +908,85 @@ public final class MainActivity extends Activity {
         stretch(header);
         header.addView(tag(home ? shown.planName : "نظام حسابي", home ? accentWash : soft, home ? accentInk : weak));
         add(box, header);
-        gap(box, 10);
+        UsageBucket primary = shown.primaryBucket();
+        if (primary == null) {
+            gap(box, 12);
+            add(box, text("لا توجد باقة نشطة حالياً", 19, ink, true));
+            gap(box, 6);
+            add(box, text("الحساب ده عليه رصيد بس، ومفيش باقة مسجّلة على الموقع.", 13, weak, false));
+        } else {
+            gap(box, 10);
+            add(box, bucketFigure(primary, home));
+            gap(box, 15);
+            add(box, bucketProgress(primary));
+            gap(box, 15);
+            LinearLayout date = row();
+            String days = String.valueOf(primary.daysToRenewal);
+            date.addView(text(home ? days + " يوم على التجديد" : "التجديد بعد " + days + " يوم", 12, weak, false),
+                    new LinearLayout.LayoutParams(0, WRAP, 1));
+            date.addView(text(primary.renewalDate, 12, ink, true));
+            add(box, date);
+        }
+        if (home) {
+            gap(box, 23);
+            add(box, planButtons());
+        }
+        return box;
+    }
+
+    /** The big number and its caption for one allowance. */
+    private LinearLayout bucketFigure(UsageBucket bucket, boolean home) {
         LinearLayout number = row();
         number.setGravity(Gravity.BOTTOM);
-        TextView main = text(formatUnits(shown.remainingUnits), 44, ink, true);
-        main.setTextDirection(View.TEXT_DIRECTION_LTR);
+        TextView main = text(bucket.remainingText(), 40, ink, true);
+        main.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
         number.addView(main, new LinearLayout.LayoutParams(WRAP, WRAP));
         hgap(number, 8);
-        String unit = shown.unitLabel.isEmpty() ? "فليكس" : shown.unitLabel;
-        TextView caption = text(home ? unit + " متبقية من " + formatUnits(shown.totalUnits)
-                : "من " + formatUnits(shown.totalUnits) + " " + unit, 14, weak, true);
+        TextView caption = text(home ? "متبقية من " + bucket.totalText()
+                : "من " + bucket.totalText() + " " + bucket.unitLabel, 14, weak, true);
         pad(caption, 0, 0, 0, 7);
         number.addView(caption, new LinearLayout.LayoutParams(0, WRAP, 1));
-        add(box, number);
-        gap(box, 15);
+        return number;
+    }
+
+    private FrameLayout bucketProgress(UsageBucket bucket) {
         FrameLayout progress = new FrameLayout(this);
-        progress.setContentDescription(formatUnits(shown.remainingUnits) + " من " + formatUnits(shown.totalUnits) + " " + unit);
+        progress.setContentDescription(bucket.remainingText() + " من " + bucket.totalText());
         progress.setBackground(round(soft, 7));
         View fill = new View(this);
         fill.setBackground(round(accent, 7));
         progress.addView(fill, new FrameLayout.LayoutParams(0, MATCH, Gravity.START));
         progress.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int width = Math.round((r - l) * shown.progress());
+            int width = Math.round((r - l) * bucket.progress());
             ViewGroup.LayoutParams p = fill.getLayoutParams();
             if (p.width != width) { p.width = width; fill.setLayoutParams(p); }
         });
+        progress.setMinimumHeight(dp(8));
+        return progress;
+    }
+
+    /** One allowance as its own card, used by the plan tab. */
+    private LinearLayout bucketCard(UsageBucket bucket) {
+        LinearLayout box = column();
+        card(box);
+        pad(box, 18, 16, 18, 18);
+        LinearLayout header = row();
+        header.addView(text(bucket.titleAr, 15, ink, true));
+        stretch(header);
+        header.addView(tag(bucket.unitLabel, soft, weak));
+        add(box, header);
+        gap(box, 10);
+        add(box, bucketFigure(bucket, false));
+        gap(box, 14);
+        FrameLayout progress = bucketProgress(bucket);
         box.addView(progress, new LinearLayout.LayoutParams(MATCH, dp(8)));
-        gap(box, 15);
-        LinearLayout date = row();
-        String days = String.valueOf(shown.daysToRenewal);
-        date.addView(text(home ? days + " يوم على التجديد" : "التجديد بعد " + days + " يوم", 12, weak, false),
-                new LinearLayout.LayoutParams(0, WRAP, 1));
-        date.addView(text(shown.renewalDate, 12, ink, true));
-        add(box, date);
-        if (home) {
-            gap(box, 23);
-            add(box, planButtons());
+        if (!bucket.renewalDate.isEmpty()) {
+            gap(box, 14);
+            LinearLayout date = row();
+            date.addView(text("التجديد بعد " + bucket.daysToRenewal + " يوم", 12, weak, false),
+                    new LinearLayout.LayoutParams(0, WRAP, 1));
+            date.addView(text(bucket.renewalDate, 12, ink, true));
+            add(box, date);
         }
         return box;
     }
@@ -869,17 +1002,23 @@ public final class MainActivity extends Activity {
 
     private void plan(LinearLayout content) {
         Account shown = shownAccount();
-        add(content, usageCard(false));
-        gap(content, 12);
+        if (shown.buckets.isEmpty()) {
+            add(content, empty("لا توجد باقة نشطة حالياً", "الحساب ده عليه رصيد بس، ومفيش باقة مسجّلة عليه.", "mobile"));
+        } else {
+            for (UsageBucket bucket : shown.buckets) {
+                add(content, bucketCard(bucket));
+                gap(content, 12);
+            }
+        }
+        gap(content, 6);
         LinearLayout rows = column();
         card(rows);
         listItem(rows, "mobile", "نظام الحساب", null, shown.planName, false, false, null);
-        divider(rows);
-        listItem(rows, "bars", "إجمالي الوحدات", null, formatUnits(shown.totalUnits), false, false, null);
-        divider(rows);
-        listItem(rows, "bars", "المتبقي", null, formatUnits(shown.remainingUnits), true, false, null);
-        divider(rows);
-        listItem(rows, "receipt", "تاريخ التجديد", null, shown.renewalDate, false, false, null);
+        if (!shown.balance.isEmpty()) {
+            divider(rows);
+            listItem(rows, "wallet", "الرصيد", null,
+                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), true, false, null);
+        }
         add(content, rows);
         gap(content, 15);
         add(content, externalButton("إدارة الباقة على موقع ڤودافون", () -> openSite(SITE_HOME, "إدارة الباقة")));
