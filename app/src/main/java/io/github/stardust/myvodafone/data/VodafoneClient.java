@@ -202,9 +202,8 @@ public final class VodafoneClient {
             diag.addNote("login form", "action found" + (login.body.contains("credentialId")
                     ? ", with credentialId" : ""));
 
-            String form = hiddenFields(login.body)
-                    + "&username=" + enc(phone)
-                    + "&password=" + enc(password);
+            String form = formBody(hiddenFields(login.body),
+                    "username=" + enc(phone), "password=" + enc(password));
             Response posted = send("POST", action, form, null, false);
             diag.add("form post", posted);
             if (posted.code == 0) return Result.fail(LoginError.NETWORK, diag);
@@ -440,6 +439,16 @@ public final class VodafoneClient {
             if (action.contains("login-actions")) return action;
         }
         return null;
+    }
+
+    private static String formBody(String... parts) {
+        StringBuilder body = new StringBuilder();
+        for (String part : parts) {
+            if (part == null || part.isEmpty()) continue;
+            if (body.length() > 0) body.append('&');
+            body.append(part);
+        }
+        return body.toString();
     }
 
     private static String hiddenFields(String html) {
