@@ -10,7 +10,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 /** Caches a hardware-blurred copy of the thin content slice behind the dock. */
-final class DockBackdrop extends View {
+public final class DockBackdrop extends View {
     private final View content;
     private final int base, tint;
     private final int[] dockPosition = new int[2], contentPosition = new int[2], sectionPosition = new int[2];

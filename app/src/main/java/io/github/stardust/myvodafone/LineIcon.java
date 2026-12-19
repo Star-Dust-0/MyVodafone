@@ -7,11 +7,11 @@ import android.graphics.Path;
 import android.view.View;
 
 /** Small line icons drawn with a consistent 24-point grid and rounded caps. */
-final class LineIcon extends View {
+public final class LineIcon extends View {
     private final String glyph;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    LineIcon(Context context, String glyph, int color) {
+    public LineIcon(Context context, String glyph, int color) {
         super(context);
         this.glyph = glyph;
         p.setColor(color);
