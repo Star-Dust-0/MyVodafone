@@ -453,6 +453,7 @@ public final class MainActivity extends Activity {
             case NETWORK: return "مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرب تاني.";
             case SERVER: return "ڤودافون مش بترد دلوقتي. جرب بعد شوية.";
             case BLOCKED: return "حماية موقع ڤودافون رفضت الطلب من التطبيق. ده مش خطأ في الرقم أو كلمة المرور.";
+            case SESSION: return "جلسة الدخول مع الموقع ضاعت قبل ما تكمل. جرب تدخل تاني.";
             case SITE:
             default: return "صفحة ڤودافون اتغيرت ومش قادرين نقرا بياناتك دلوقتي.";
         }

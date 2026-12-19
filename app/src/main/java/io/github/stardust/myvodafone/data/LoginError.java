@@ -13,5 +13,7 @@ public enum LoginError {
     /** The site is reachable but failing on its side. */
     SERVER,
     /** Their edge refused the client outright, which is not a wrong password. */
-    BLOCKED
+    BLOCKED,
+    /** The sign-in page lost the session it set, so the posted form could not be matched to it. */
+    SESSION
 }

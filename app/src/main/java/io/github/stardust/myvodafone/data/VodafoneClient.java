@@ -163,7 +163,7 @@ public final class VodafoneClient {
     private static final Pattern CODE = Pattern.compile("[?&]code=([^&\"'#\\s]+)");
     private static final Pattern ERROR_TEXT = Pattern.compile(
             "kc-error-message|invalid username or password|invalid_grant|"
-                    + "اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
+                    + "خطأ في اسم المستخدم|اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
             Pattern.CASE_INSENSITIVE);
 
     /** True once the request shapes below are real; the client sends nothing before that. */
@@ -215,7 +215,14 @@ public final class VodafoneClient {
 
             String code = authorizationCode(posted);
             if (code == null) {
-                boolean rejected = ERROR_TEXT.matcher(posted.body == null ? "" : posted.body).find();
+                String body = posted.body == null ? "" : posted.body;
+                if (looksLikeLostSession(posted, body)) {
+                    diag.addNote("code", "the posted form was not matched to a session");
+                    return Result.fail(LoginError.SESSION, diag);
+                }
+                // A rejected pair comes back as the login page again, with no redirect.
+                boolean rejected = ERROR_TEXT.matcher(body).find()
+                        || (posted.code == 200 && posted.location == null && formAction(body) != null);
                 diag.addNote("code", rejected ? "the form came back with a sign-in error" : "no code in the reply");
                 return Result.fail(rejected ? LoginError.PASSWORD : LoginError.SITE, diag);
             }
@@ -286,8 +293,10 @@ public final class VodafoneClient {
         String msisdn = claim(credentials.accessToken, "msisdn");
         String serviceClass = claim(credentials.accessToken, "serviceClassCode");
         String ratePlan = claim(credentials.accessToken, "ratePlanCode");
+        // The account identifiers live inside the token's userInfo object; the typed number is the fallback.
+        if (msisdn == null) msisdn = credentials.phone;
         if (msisdn == null) {
-            diag.addNote("token claims", "no msisdn in the access token");
+            diag.addNote("token claims", "no msisdn in the token and no number to fall back on");
             return Result.fail(LoginError.SITE, diag);
         }
 
@@ -496,11 +505,27 @@ public final class VodafoneClient {
         try {
             byte[] payload = Base64.decode(parts[1], Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
             JSONObject json = new JSONObject(new String(payload, StandardCharsets.UTF_8));
+            // The account identifiers are nested in userInfo; a few are also top level.
+            JSONObject info = json.optJSONObject("userInfo");
+            if (info != null) {
+                String nested = info.optString(name, null);
+                if (nested != null && !nested.isEmpty()) return nested;
+            }
             String value = json.optString(name, null);
             return value == null || value.isEmpty() ? null : value;
         } catch (Exception unreadable) {
             return null;
         }
+    }
+
+    /** A posted form that no longer matches the session cookie comes back as their own error page. */
+    private static boolean looksLikeLostSession(Response posted, String body) {
+        if (posted.code != 400 && posted.code != 403) return false;
+        String lower = body.toLowerCase();
+        return lower.contains("it's not you")
+                || lower.contains("its not you")
+                || lower.contains("cookie")
+                || lower.contains("oops");
     }
 
     private static String randomVerifier() {
