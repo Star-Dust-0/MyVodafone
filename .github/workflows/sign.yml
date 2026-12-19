@@ -23,7 +23,14 @@ jobs:
       - name: Set up the Android SDK
         run: bash tools/android_sdk.sh
       - name: Build and lint the unsigned release APK
-        run: ./gradlew --no-daemon --console=plain lintRelease assembleRelease
+        run: |
+          # A dependency fetch from Maven Central occasionally returns 429 on the runner; that is a
+          # network problem, not a build result, so it is retried once before it counts as a failure.
+          ./gradlew --no-daemon --console=plain lintRelease assembleRelease || {
+            echo "::warning::The first build could not fetch its dependencies; retrying once."
+            sleep 20
+            ./gradlew --no-daemon --console=plain lintRelease assembleRelease
+          }
       - name: Sign and verify the exact Morphe certificate
         shell: bash
         env:
