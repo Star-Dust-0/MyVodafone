@@ -37,6 +37,7 @@ import io.github.stardust.myvodafone.data.VodafoneClient;
 import io.github.stardust.myvodafone.ui.HomeScreen;
 import io.github.stardust.myvodafone.ui.MoreScreen;
 import io.github.stardust.myvodafone.ui.PlanScreen;
+import io.github.stardust.myvodafone.ui.RechargeScreen;
 import io.github.stardust.myvodafone.ui.SignInScreen;
 import io.github.stardust.myvodafone.ui.ServicesScreen;
 import io.github.stardust.myvodafone.ui.UiKit;
@@ -49,8 +50,9 @@ import io.github.stardust.myvodafone.ui.UiKit;
  * changes it is opened on the operator's own site in the browser.
  */
 public final class MainActivity extends Activity
-        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, ServicesScreen.Host, MoreScreen.Host {
-    private enum Screen { SIGN_IN, DASHBOARD }
+        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, ServicesScreen.Host,
+        RechargeScreen.Host, MoreScreen.Host {
+    private enum Screen { SIGN_IN, DASHBOARD, RECHARGE }
 
     private static final String[] TABS = {"الرئيسية", "الباقة", "الخدمات", "المزيد"};
     private static final String[] TAB_ICONS = {"home", "mobile", "bars", "menu"};
@@ -148,7 +150,10 @@ public final class MainActivity extends Activity
     }
 
     private void goBack() {
-        if (screen == Screen.DASHBOARD && tab != 0) {
+        if (screen == Screen.RECHARGE) {
+            if (rechargeScreen != null && rechargeScreen.stepBack()) return;
+            show(Screen.DASHBOARD);
+        } else if (screen == Screen.DASHBOARD && tab != 0) {
             selectTab(0);
         } else if (screen == Screen.DASHBOARD) {
             // Home is the app's own root: Back leaves the app instead of dropping the session.
@@ -189,6 +194,7 @@ public final class MainActivity extends Activity
         setContentView(root);
         applySystemBarAppearance();
         if (screen == Screen.SIGN_IN) signIn();
+        else if (screen == Screen.RECHARGE) recharge();
         else dashboard();
         root.requestFocus();
         root.post(this::applySystemBarAppearance);
@@ -263,6 +269,14 @@ public final class MainActivity extends Activity
     private void signIn() {
         LinearLayout content = scroller(stage, 20, 18);
         new SignInScreen(this, kit, this).build(content);
+    }
+
+    private RechargeScreen rechargeScreen;
+
+    private void recharge() {
+        LinearLayout content = scroller(stage, 20, 34);
+        rechargeScreen = new RechargeScreen(this, kit, this);
+        rechargeScreen.build(content);
     }
 
     private FrameLayout pageLayer, navLayer;
@@ -765,6 +779,13 @@ public final class MainActivity extends Activity
 
     @Override public void onOpenSitePage(String path, String title) {
         openSite(SITE_ORIGIN + path, title);
+    }
+
+    @Override public void onRecharge() { show(Screen.RECHARGE); }
+
+    @Override public void onLeaveRecharge() {
+        tab = 2;
+        show(Screen.DASHBOARD);
     }
 
     @Override public void onCharge() { openSite(SITE_HOME, "شحن"); }

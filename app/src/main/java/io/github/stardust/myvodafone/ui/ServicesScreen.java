@@ -22,6 +22,9 @@ public final class ServicesScreen {
 
         /** Opens one page of the operator's own site, for the options the app does not run itself. */
         void onOpenSitePage(String path, String title);
+
+        /** The app's own recharge screen. */
+        void onRecharge();
     }
 
     private final Activity activity;
@@ -70,8 +73,8 @@ public final class ServicesScreen {
         kit.section(content, "على موقع ڤودافون");
         LinearLayout portal = kit.column();
         kit.card(portal);
-        kit.listItem(portal, "card", "شحن الرصيد", "ببطاقة أو بكارت شحن، والتأكيد قبل أي خصم", "على الموقع",
-                false, false, () -> host.onOpenSitePage("/spa/recharge", "شحن الرصيد"));
+        kit.listItem(portal, "card", "شحن الرصيد", "ببطاقة أو بكارت شحن، والمراجعة قبل أي دفع", null,
+                false, false, host::onRecharge);
         kit.divider(portal);
         kit.listItem(portal, "store", "محدد الفروع", null, "على الموقع", false, false,
                 () -> host.onOpenSitePage("/spa/storeLocator", "محدد الفروع"));
