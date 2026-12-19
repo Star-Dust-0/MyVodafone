@@ -148,8 +148,9 @@ public final class HomeScreen {
         main.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
         number.addView(main, new LinearLayout.LayoutParams(UiKit.WRAP, UiKit.WRAP));
         kit.hgap(number, 8);
+        // totalText() already carries its unit, so the caption never repeats it.
         TextView caption = kit.text(home ? "متبقية من " + bucket.totalText()
-                : "من " + bucket.totalText() + " " + bucket.unitLabel, 14, kit.weak, true);
+                : "من " + bucket.totalText(), 14, kit.weak, true);
         kit.pad(caption, 0, 0, 0, 7);
         number.addView(caption, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         return number;
