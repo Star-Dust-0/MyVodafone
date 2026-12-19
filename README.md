@@ -52,7 +52,7 @@ It needs Android 7.0 or newer and an internet connection. Your number and passwo
 
 **Credits**
 
-- Developer: محمد النجار
+- Developer: Mohamed Elnaggar
 - Brought to you by [Instinct](https://instinct.com)
 
 <div align="center">
