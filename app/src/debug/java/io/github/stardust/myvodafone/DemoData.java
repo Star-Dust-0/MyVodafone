@@ -5,12 +5,13 @@ import io.github.stardust.myvodafone.data.VodafoneClient;
 
 /**
  * Debug-only fixtures: lets the screens be exercised on an emulator without a real account.
- * The figures are shaped exactly like the portal's own report, including an allowance reported as
- * OTHERS with a counter name, and a line that has gone over its allowance, so the screens are seen
- * with the awkward shapes and not only with tidy ones.
+ * The figures are shaped exactly like the portal's own report, and two variants are served: the
+ * payload the portal really returns for his line, counters for services it does not carry included,
+ * and the same line without them.
  */
 public final class DemoData {
-    private static final String USAGE = "["
+    /** The payload the portal actually returns for his line, counters for services he has not got included. */
+    private static final String USAGE_WITH_UNSUBSCRIBED = "["
             + "{\"@type\":\"FLEX\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
             + "{\"amount\":2884,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
             + "\"bucketCounter\":[{\"value\":{\"amount\":116}}]}]},"
@@ -23,7 +24,22 @@ public final class DemoData {
             + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
             + "{\"amount\":1.20,\"units\":\"LE\"}}]}]}"
             + "]";
+    /** The same line without the counters for services it does not carry. */
+    private static final String USAGE_SUBSCRIBED = "["
+            + "{\"@type\":\"FLEX\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+            + "{\"amount\":2884,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
+            + "\"bucketCounter\":[{\"value\":{\"amount\":116}}]}]},"
+            + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+            + "{\"amount\":1.20,\"units\":\"LE\"}}]}]}"
+            + "]";
     private static final String PLAN = "{\"PlanName\":\"Flex 70\",\"PlanMinutes\":3000}";
+    private static String variant = "unsubscribed";
+
+    /** Debug only: "subscribed" serves the same line without the counters it does not carry. */
+    public static void useVariant(String name) {
+        if ("subscribed".equals(name)) variant = "subscribed";
+        else variant = "unsubscribed";
+    }
 
     private DemoData() {
     }
@@ -33,6 +49,7 @@ public final class DemoData {
     }
 
     public static Account account() {
-        return VodafoneClient.accountFrom(USAGE, PLAN, "01012345678", "201012345678");
+        String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
+        return VodafoneClient.accountFrom(usage, PLAN, "01012345678", "201012345678");
     }
 }

@@ -14,4 +14,8 @@ public final class DemoData {
     public static Account account() {
         return null;
     }
+
+    public static void useVariant(String name) {
+        // Release builds have no fixtures to choose between.
+    }
 }

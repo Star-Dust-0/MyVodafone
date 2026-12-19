@@ -80,9 +80,9 @@ public class DashboardParserTest {
 
     @Test public void readsTheCountersThePortalReallySends() {
         String body = "[{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-                + "{\"amount\":-49,\"units\":\"DataFlexes\"}}]}]},"
+                + "{\"amount\":10,\"units\":\"DataFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":5}}]}]},"
                 + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-                + "{\"amount\":-66,\"units\":\"VoiceFlexes\"}}]}]}]";
+                + "{\"amount\":20,\"units\":\"VoiceFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":5}}]}]}]";
         Account account = DashboardParser.parse(body, null, "01012345678", null, null);
         assertNotNull(account);
         assertEquals(2, account.buckets.size());
@@ -93,7 +93,8 @@ public class DashboardParserTest {
 
     @Test public void anUnknownTypeStaysReadable() {
         String body = "[{\"@type\":\"SOMETHING_NEW\",\"name\":\"باقة إضافية\",\"bucket\":[{\"bucketBalance\":"
-                + "[{\"remainingValue\":{\"amount\":5,\"units\":\"SOMETHING_NEW\"}}]}]}]";
+                + "[{\"remainingValue\":{\"amount\":5,\"units\":\"SOMETHING_NEW\"}}],"
+                + "\"bucketCounter\":[{\"value\":{\"amount\":3}}]}]}]";
         Account account = DashboardParser.parse(body, null, "01012345678", null, null);
         assertNotNull(account);
         UsageBucket bucket = account.buckets.get(0);
@@ -101,16 +102,34 @@ public class DashboardParserTest {
         assertNotEquals("OTHERS", bucket.titleAr);
     }
 
-    @Test public void aNegativeRemainderClaimsNoFraction() {
-        String body = "[{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-                + "{\"amount\":-49,\"units\":\"DataFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":49}}]}]}]";
+    @Test public void countersWithoutAQuotaAreNotServices() {
+        // Exactly what his line returns: flexes with a quota, plus two counters for services he does
+        // not carry, which arrive as OTHERS with a deficit and no quota at all.
+        String body = "[{\"@type\":\"FLEX\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":2884,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
+                + "\"bucketCounter\":[{\"value\":{\"amount\":116}}]}]},"
+                + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-49,\"units\":\"DataFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":49}}]}]},"
+                + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-66,\"units\":\"VoiceFlexes\"}}],\"bucketCounter\":[{\"value\":{\"amount\":66}}]}]}]";
+        Account account = DashboardParser.parse(body, "{\"PlanName\":\"Flex 70\",\"PlanMinutes\":3000}",
+                "01012345678", null, null);
+        assertNotNull(account);
+        assertEquals(1, account.buckets.size());
+        assertEquals("فليكسات", account.buckets.get(0).titleAr);
+        assertEquals(2884, account.buckets.get(0).remaining);
+    }
+
+    @Test public void anOverspentServiceWithAQuotaStays() {
+        String body = "[{\"@type\":\"MI\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+                + "{\"amount\":-49,\"units\":\"MB\"}}],\"bucketCounter\":[{\"value\":{\"amount\":149}}]}]}]";
         Account account = DashboardParser.parse(body, null, "01012345678", null, null);
         assertNotNull(account);
+        assertEquals(1, account.buckets.size());
         UsageBucket bucket = account.buckets.get(0);
         assertTrue(bucket.negative());
-        assertFalse(bucket.hasTotal());
         assertEquals(0f, bucket.progress(), 0.001f);
-        assertEquals("\u200E−49 فليكس", bucket.remainingText());
+        assertEquals("\u200E−49 ميجابايت", bucket.remainingText());
     }
 
     @Test public void takesThePlanFromAList() {
