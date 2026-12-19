@@ -144,6 +144,21 @@ def mode(name, night):
     wait_for('الباقة الحالية')
 
 
+def capture_plan_variant(name, variant):
+    """The plan tab with the other fixture: the same line, without the counters it does not carry."""
+    shell('am', 'force-stop', APP)
+    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity', '--es', 'demo_variant', variant)
+    wait_for('تسجيل الدخول')
+    fill(0, '01012345678')
+    fill(1, 'demo1234')
+    shell('input', 'keyevent', '111')
+    time.sleep(0.4)
+    tap('دخول')
+    wait_for('الباقة الحالية')
+    tab('الباقة')
+    shot(f'{name}-08-plan-{variant}', 'نظام الحساب')
+
+
 def exercise_gestures():
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     swipe(220, 620, 630, 620)
@@ -226,6 +241,7 @@ def main():
     dismiss_system_dialogs()
     try:
         mode('light', False)
+        capture_plan_variant('light', 'subscribed')
         mode('dark', True)
         exercise_gestures()
         tab('الرئيسية')

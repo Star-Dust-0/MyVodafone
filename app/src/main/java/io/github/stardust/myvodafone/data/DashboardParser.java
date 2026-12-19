@@ -83,13 +83,17 @@ final class DashboardParser {
                 JSONObject counterValue = counter.optJSONObject("value");
                 if (counterValue != null) used = Math.round(counterValue.optDouble("amount", 0));
             }
-            // A line over its allowance reports a negative remainder; there is no fraction to draw then.
-            long total = remaining < 0 ? Math.max(0, used) : remaining + Math.max(0, used);
+            // The quota is what the counter has used plus what is left, even when that is negative.
+            long total = remaining + Math.max(0, used);
             if (remaining >= 0 && "FLEX".equalsIgnoreCase(type) && plan != null) {
                 long allowance = Math.round(plan.optDouble("PlanMinutes", 0));
                 if (allowance > 0) total = allowance;
             }
             if (remaining >= 0 && total < remaining) total = remaining;
+            // The portal sends a counter for services the line does not carry at all: it has no quota
+            // (nothing remaining, nothing used) and no allowance behind it. Those are not services to
+            // show. A real allowance always has a quota, even when nothing of it is left.
+            if (total <= 0) continue;
 
             String renewal = "";
             int days = 0;

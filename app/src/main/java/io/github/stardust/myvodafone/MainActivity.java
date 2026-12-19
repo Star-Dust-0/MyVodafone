@@ -109,6 +109,8 @@ public final class MainActivity extends Activity
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        // Debug builds only: a fixture variant can be chosen when launching, for the screen test.
+        DemoData.useVariant(getIntent() == null ? null : getIntent().getStringExtra("demo_variant"));
         sessions = new SessionStore(this);
         cache = AccountCache.forContext(this);
         client = new VodafoneClient();
