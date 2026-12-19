@@ -1,6 +1,9 @@
 name: Gradle verification
 
 on:
+  push:
+    branches:
+      - release/1.0.0-plan
   workflow_dispatch:
 
 permissions:
