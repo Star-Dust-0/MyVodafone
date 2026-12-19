@@ -26,14 +26,18 @@ My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone
 | Sign in | Home |
 | --- | --- |
 | <img src="docs/screenshots/light-signin.png" width="260"> | <img src="docs/screenshots/light-home.png" width="260"> |
-| **Plan** | **More** |
-| <img src="docs/screenshots/light-plan.png" width="260"> | <img src="docs/screenshots/light-more.png" width="260"> |
+| **Plan** | **Services** |
+| <img src="docs/screenshots/light-plan.png" width="260"> | <img src="docs/screenshots/light-services.png" width="260"> |
+| **More** | |
+| <img src="docs/screenshots/light-more.png" width="260"> | |
 
 | Sign in (dark) | Home (dark) |
 | --- | --- |
 | <img src="docs/screenshots/dark-signin.png" width="260"> | <img src="docs/screenshots/dark-home.png" width="260"> |
-| **Plan (dark)** | **More (dark)** |
-| <img src="docs/screenshots/dark-plan.png" width="260"> | <img src="docs/screenshots/dark-more.png" width="260"> |
+| **Plan (dark)** | **Services (dark)** |
+| <img src="docs/screenshots/dark-plan.png" width="260"> | <img src="docs/screenshots/dark-services.png" width="260"> |
+| **More (dark)** | |
+| <img src="docs/screenshots/dark-more.png" width="260"> | |
 
 </div>
 
