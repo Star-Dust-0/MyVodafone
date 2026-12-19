@@ -21,7 +21,14 @@ jobs:
       - name: Set up the Android SDK
         run: bash tools/android_sdk.sh
       - name: Build and lint
-        run: ./gradlew --no-daemon --console=plain lintDebug assembleDebug
+        run: |
+          # A dependency fetch from Maven Central occasionally fails on the runner; that is a network
+          # problem, not a build result, so it is retried once before it counts as a failure.
+          ./gradlew --no-daemon --console=plain lintDebug assembleDebug || {
+            echo "::warning::The first build could not fetch its dependencies; retrying once."
+            sleep 20
+            ./gradlew --no-daemon --console=plain lintDebug assembleDebug
+          }
       - name: Enable hardware acceleration
         run: |
           test -e /dev/kvm
