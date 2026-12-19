@@ -53,26 +53,37 @@ public final class PlanScreen {
         kit.add(content, kit.externalButton("إدارة الباقة على موقع ڤودافون", host::onManagePlan));
     }
 
+    /** What the figure means, in words, without claiming a fraction the account does not have. */
+    static String figureCaption(UsageBucket bucket) {
+        if (bucket.negative()) return "الاستهلاك أكتر من المتاح";
+        if (bucket.total <= 0) return "مفيش رصيد مسجّل للوحدة دي";
+        return "من " + bucket.totalText();
+    }
+
     private LinearLayout bucketCard(UsageBucket bucket) {
         LinearLayout box = kit.column();
         kit.card(box);
         kit.pad(box, 18, 16, 18, 18);
+        // The title takes the width it needs and the unit tag never squeezes it, whatever the name is.
         LinearLayout header = kit.row();
-        header.addView(kit.text(bucket.titleAr, 15, kit.ink, true));
-        kit.stretch(header);
-        header.addView(kit.tag(bucket.unitLabel, kit.soft, kit.weak));
+        TextView title = kit.text(bucket.titleAr, 15, kit.ink, true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(title, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+        kit.hgap(header, 8);
+        TextView unit = kit.tag(bucket.unitLabel, kit.soft, kit.weak);
+        unit.setMaxLines(1);
+        unit.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(unit, new LinearLayout.LayoutParams(UiKit.WRAP, UiKit.WRAP));
         kit.add(box, header);
         kit.gap(box, 10);
-        LinearLayout number = kit.row();
-        number.setGravity(Gravity.BOTTOM);
-        TextView main = kit.text(bucket.remainingText(), 40, kit.ink, true);
-        main.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG_RTL);
-        number.addView(main, new LinearLayout.LayoutParams(UiKit.WRAP, UiKit.WRAP));
-        kit.hgap(number, 8);
-        TextView caption = kit.text("من " + bucket.totalText(), 14, kit.weak, true);
-        kit.pad(caption, 0, 0, 0, 7);
-        number.addView(caption, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
-        kit.add(box, number);
+        // The figure and its caption each get a full line, so a long name can never squeeze the caption.
+        TextView main = kit.text(bucket.remainingText(), 34, kit.ink, true);
+        main.setMaxLines(1);
+        main.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        kit.add(box, main);
+        kit.gap(box, 2);
+        kit.add(box, kit.text(figureCaption(bucket), 13, kit.weak, true));
         kit.gap(box, 14);
         FrameLayout progress = new FrameLayout(activity);
         progress.setContentDescription(bucket.remainingText() + " من " + bucket.totalText());
@@ -88,6 +99,7 @@ public final class PlanScreen {
                 fill.setLayoutParams(p);
             }
         });
+        progress.setVisibility(bucket.hasTotal() ? View.VISIBLE : View.GONE);
         box.addView(progress, new LinearLayout.LayoutParams(UiKit.MATCH, kit.dp(8)));
         if (!bucket.renewalDate.isEmpty()) {
             kit.gap(box, 14);

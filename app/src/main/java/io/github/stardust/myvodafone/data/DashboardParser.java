@@ -83,12 +83,13 @@ final class DashboardParser {
                 JSONObject counterValue = counter.optJSONObject("value");
                 if (counterValue != null) used = Math.round(counterValue.optDouble("amount", 0));
             }
-            long total = remaining + Math.max(0, used);
-            if ("FLEX".equalsIgnoreCase(type) && plan != null) {
+            // A line over its allowance reports a negative remainder; there is no fraction to draw then.
+            long total = remaining < 0 ? Math.max(0, used) : remaining + Math.max(0, used);
+            if (remaining >= 0 && "FLEX".equalsIgnoreCase(type) && plan != null) {
                 long allowance = Math.round(plan.optDouble("PlanMinutes", 0));
                 if (allowance > 0) total = allowance;
             }
-            if (total < remaining) total = remaining;
+            if (remaining >= 0 && total < remaining) total = remaining;
 
             String renewal = "";
             int days = 0;
@@ -101,19 +102,54 @@ final class DashboardParser {
                 }
             }
             String units = remainingValue.optString("units", "");
-            out.add(new UsageBucket(type, title(type), unitLabel(type, units), remaining, total, used, renewal, days));
+            out.add(new UsageBucket(type, title(type, units, name(entry, bucket)), unitLabel(type, units),
+                    remaining, total, used, renewal, days));
         }
     }
 
-    private static String title(String type) {
-        if (type == null) return "الباقة";
-        if ("FLEX".equalsIgnoreCase(type)) return "فليكسات";
-        if ("MI".equalsIgnoreCase(type) || "DATA".equalsIgnoreCase(type) || "INTERNET".equalsIgnoreCase(type)) {
+    /**
+     * The Arabic name for an allowance. The portal reports both the allowance kind in {@code @type}
+     * and the counter's own name in {@code units}, and some lines arrive as {@code OTHERS} with the
+     * real name in the counter - so the counter's name is used before falling back to a generic one.
+     */
+    private static String title(String type, String units, String bucketName) {
+        String kind = type == null ? "" : type.trim();
+        if ("FLEX".equalsIgnoreCase(kind) || "FLEXES".equalsIgnoreCase(kind)) return "فليكسات";
+        if ("DATAFLEXES".equalsIgnoreCase(kind) || "DATA_FLEXES".equalsIgnoreCase(kind)) return "فليكسات إنترنت";
+        if ("VOICEFLEXES".equalsIgnoreCase(kind) || "VOICE_FLEXES".equalsIgnoreCase(kind)) return "فليكسات مكالمات";
+        if ("MI".equalsIgnoreCase(kind) || "DATA".equalsIgnoreCase(kind) || "INTERNET".equalsIgnoreCase(kind)) {
             return "الإنترنت";
         }
-        if ("VOICE".equalsIgnoreCase(type) || "MINUTES".equalsIgnoreCase(type)) return "الدقائق";
-        if ("SMS".equalsIgnoreCase(type)) return "الرسائل";
-        return type;
+        if ("VOICE".equalsIgnoreCase(kind) || "MINUTES".equalsIgnoreCase(kind)) return "الدقائق";
+        if ("SMS".equalsIgnoreCase(kind)) return "الرسائل";
+        String fromCounter = arabicForCounter(units);
+        if (fromCounter != null) return fromCounter;
+        if (bucketName != null && !bucketName.isEmpty()) return bucketName;
+        return kind.isEmpty() || "OTHERS".equalsIgnoreCase(kind) ? "وحدات أخرى" : kind;
+    }
+
+    /** The counter's own name, when it is one the portal actually uses, as an Arabic title. */
+    private static String arabicForCounter(String units) {
+        if (units == null) return null;
+        String name = units.trim();
+        if ("DATAFLEXES".equalsIgnoreCase(name)) return "فليكسات إنترنت";
+        if ("VOICEFLEXES".equalsIgnoreCase(name)) return "فليكسات مكالمات";
+        if ("FLEX".equalsIgnoreCase(name) || "FLEXES".equalsIgnoreCase(name)) return "فليكسات";
+        if ("MI".equalsIgnoreCase(name) || "DATA".equalsIgnoreCase(name)) return "الإنترنت";
+        if ("VOICE".equalsIgnoreCase(name) || "MINUTES".equalsIgnoreCase(name)) return "الدقائق";
+        if ("SMS".equalsIgnoreCase(name)) return "الرسائل";
+        return null;
+    }
+
+    /** A name the bucket itself carries, when the report includes one. */
+    private static String name(JSONObject entry, JSONObject bucket) {
+        String[] keys = {"name", "bucketName", "usageType", "description", "title"};
+        for (String key : keys) {
+            String value = bucket.optString(key, "");
+            if (value.isEmpty()) value = entry.optString(key, "");
+            if (!value.isEmpty() && !"OTHERS".equalsIgnoreCase(value)) return value;
+        }
+        return null;
     }
 
     private static String unitLabel(String type, String units) {
@@ -121,10 +157,18 @@ final class DashboardParser {
         if ("VOICE".equalsIgnoreCase(type) || "MINUTES".equalsIgnoreCase(type)) return "دقيقة";
         if ("SMS".equalsIgnoreCase(type)) return "رسالة";
         if ("MI".equalsIgnoreCase(type) || "DATA".equalsIgnoreCase(type) || "INTERNET".equalsIgnoreCase(type)) {
-            if ("GB".equalsIgnoreCase(units)) return "جيجابايت";
-            return "ميجابايت";
+            return "GB".equalsIgnoreCase(units) ? "جيجابايت" : "ميجابايت";
         }
-        return units == null || units.isEmpty() ? "وحدة" : units;
+        String name = units == null ? "" : units.trim();
+        // A counter named like a kind of flex is counted in flexes, whatever @type said.
+        if (name.toLowerCase(Locale.US).contains("flex")) return "فليكس";
+        if ("MB".equalsIgnoreCase(name)) return "ميجابايت";
+        if ("GB".equalsIgnoreCase(name)) return "جيجابايت";
+        if ("MIN".equalsIgnoreCase(name) || "MINUTES".equalsIgnoreCase(name) || "VOICE".equalsIgnoreCase(name)) {
+            return "دقيقة";
+        }
+        if ("SMS".equalsIgnoreCase(name)) return "رسالة";
+        return name.isEmpty() ? "وحدة" : name;
     }
 
     /** The money balance inside a Tariff entry. */
