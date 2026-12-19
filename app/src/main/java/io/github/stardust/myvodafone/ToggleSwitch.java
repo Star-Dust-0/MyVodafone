@@ -10,7 +10,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Checkable;
 
 /** RTL-aware switch whose semantics are exposed as a native Switch to accessibility services. */
-final class DemoSwitch extends View implements Checkable {
+final class ToggleSwitch extends View implements Checkable {
     interface Listener { void checked(boolean state); }
     Listener onChange;
     private final int tint, off;
@@ -19,7 +19,7 @@ final class DemoSwitch extends View implements Checkable {
     private boolean checked;
     private float value;
     private ValueAnimator animation;
-    DemoSwitch(Context context, int tint, int off, boolean state) {
+    ToggleSwitch(Context context, int tint, int off, boolean state) {
         super(context);
         this.tint = tint;
         this.off = off;

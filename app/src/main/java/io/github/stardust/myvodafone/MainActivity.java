@@ -3,6 +3,8 @@ package io.github.stardust.myvodafone;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Insets;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -16,8 +18,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.os.CountDownTimer;
-import android.os.SystemClock;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -42,30 +42,24 @@ import io.github.stardust.myvodafone.data.VodafoneClient;
 
 /** Native Arabic account client: signs in to the operator's own site and shows the figures it reports. */
 public final class MainActivity extends Activity {
-    private enum Screen { SIGN_IN, OTP, DASHBOARD, SETTINGS }
-    private static final String[] TABS = {"الرئيسية", "الباقة", "التقارير", "المزيد"};
-    private static final String[] TAB_ICONS = {"home", "mobile", "bars", "menu"};
-    private static final String[] PLANS = {"فليكس", "إنترنت", "DSL", "خط الداتا", "التجوال"};
-    private static final String SAMPLE_PLAN = "فليكس 70";
-    private static final String SAMPLE_NUMBER = "01X XXX XXXX";
-    private static final int REMAINING = 2849, TOTAL = 2850;
-    private static final String SAMPLE_RENEWAL = "20 يناير 2027";
-    private static final String SAMPLE_BALANCE = "5.0";
-    private static final String SAMPLE_CODE = "13572468";
+    private enum Screen { SIGN_IN, DASHBOARD }
+    private static final String[] TABS = {"الرئيسية", "الباقة", "المزيد"};
+    private static final String[] TAB_ICONS = {"home", "mobile", "menu"};
+    /** The official site, opened in the browser for anything that writes to the account. */
+    private static final String SITE_HOME = "https://web.vodafone.com.eg/spa/myHome";
+    private static final String SITE_PORTAL = "https://web.vodafone.com.eg/";
+    private static final String SITE_STORES = "https://web.vodafone.com.eg/en/store-locator";
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private FrameLayout root, stage;
     private Screen screen = Screen.SIGN_IN;
-    private int tab, planSelection;
+    private int tab;
     private int bg, card, glass, ink, weak, soft, line, accent, onAccent, accentInk, accentWash;
     private boolean dark, remember = true, reveal;
     private Typeface arabicRegular, arabicBold;
-    private String requestedReport;
-    private long expiry;
-    private CountDownTimer countdown;
     private ScrollView pageScroll;
-    private final int[] scrollOffsets = new int[4];
+    private final int[] scrollOffsets = new int[3];
     private final java.util.concurrent.ExecutorService io = java.util.concurrent.Executors.newSingleThreadExecutor();
     private SessionStore sessions;
     private VodafoneClient client;
@@ -93,9 +87,6 @@ public final class MainActivity extends Activity {
         if (saved != null) {
             screen = Screen.valueOf(saved.getString("screen", Screen.SIGN_IN.name()));
             tab = saved.getInt("tab");
-            planSelection = saved.getInt("plan");
-            requestedReport = saved.getString("report");
-            expiry = saved.getLong("expiry");
             remember = saved.getBoolean("remember");
             int[] offsets = saved.getIntArray("offsets");
             if (offsets != null && offsets.length == scrollOffsets.length) {
@@ -125,28 +116,21 @@ public final class MainActivity extends Activity {
         out.putIntArray("offsets", scrollOffsets);
         out.putString("screen", screen.name());
         out.putInt("tab", tab);
-        out.putInt("plan", planSelection);
-        out.putString("report", requestedReport);
-        out.putLong("expiry", expiry);
         out.putBoolean("remember", remember);
     }
 
     @Override protected void onDestroy() {
         io.shutdownNow();
-        finishCountdown();
         if (Build.VERSION.SDK_INT >= 33 && callbackRegistered) getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(platformBack);
         super.onDestroy();
     }
 
     private void goBack() {
-        if (screen == Screen.OTP) {
-            show(requestedReport != null ? Screen.DASHBOARD : Screen.SIGN_IN);
-        } else if (screen == Screen.SETTINGS) {
-            show(Screen.DASHBOARD);
-        } else if (screen == Screen.DASHBOARD && tab != 0) {
+        if (screen == Screen.DASHBOARD && tab != 0) {
             selectTab(0);
         } else if (screen == Screen.DASHBOARD) {
-            show(Screen.SIGN_IN);
+            // Home is the app's own root: Back leaves the app instead of dropping the session.
+            finish();
         }
     }
 
@@ -160,7 +144,6 @@ public final class MainActivity extends Activity {
     }
 
     private void rebuild() {
-        finishCountdown();
         pageScroll = null;
         dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         bg = color(R.color.vf_bg); card = color(R.color.vf_card); glass = color(R.color.vf_glass);
@@ -189,9 +172,7 @@ public final class MainActivity extends Activity {
         applySystemBarAppearance();
         switch (screen) {
             case SIGN_IN: signIn(); break;
-            case OTP: otp(); break;
             case DASHBOARD: dashboard(); break;
-            case SETTINGS: settings(); break;
         }
         root.requestFocus();
         root.post(this::applySystemBarAppearance);
@@ -285,7 +266,7 @@ public final class MainActivity extends Activity {
         add(content, inputField("كلمة المرور", passwordValue, true));
         gap(content, 10);
         LinearLayout options = row();
-        DemoSwitch toggle = new DemoSwitch(this, accent, soft, remember);
+        ToggleSwitch toggle = new ToggleSwitch(this, accent, soft, remember);
         toggle.setContentDescription("تذكرني");
         toggle.onChange = state -> remember = state;
         options.addView(toggle, new LinearLayout.LayoutParams(dp(53), dp(48)));
@@ -294,7 +275,7 @@ public final class MainActivity extends Activity {
         rememberLabel.setOnClickListener(v -> toggle.toggle());
         options.addView(rememberLabel);
         stretch(options);
-        options.addView(link("نسيت كلمة المرور؟", () -> unavailable("نسيت كلمة المرور؟")));
+        options.addView(link("نسيت كلمة المرور؟", () -> openSite(SITE_PORTAL, "نسيت كلمة المرور؟")));
         add(content, options);
         if (signInFailure != null) {
             gap(content, 12);
@@ -312,7 +293,7 @@ public final class MainActivity extends Activity {
         add(content, submit);
         gap(content, 13);
         TextView signup = center("معندكش حساب؟ تسجيل حساب جديد", 14, accentInk, true);
-        action(signup, () -> unavailable("تسجيل حساب جديد"));
+        action(signup, () -> openSite(SITE_PORTAL, "تسجيل حساب جديد"));
         signup.setMinHeight(dp(42));
         add(content, signup);
         gap(content, 64);
@@ -385,7 +366,7 @@ public final class MainActivity extends Activity {
             show(Screen.SIGN_IN);
             return;
         }
-        if (BuildConfig.FIXTURE_LOGIN) {
+        if (DemoData.enabled()) {
             // Debug builds only: the screens are exercised with fixtures, never in a release build.
             tab = 0;
             show(Screen.DASHBOARD);
@@ -435,6 +416,91 @@ public final class MainActivity extends Activity {
                 }
             });
         });
+    }
+
+    /** Reads the figures again with the session already on this phone. */
+    private void refreshNow() {
+        if (DemoData.enabled()) {
+            show(Screen.DASHBOARD);
+            return;
+        }
+        Credentials session = credentials != null ? credentials : sessions.load();
+        if (session == null) {
+            show(Screen.SIGN_IN);
+            return;
+        }
+        refreshAccount(session);
+    }
+
+    /** Anything that writes to the account happens on the operator's own site, in the browser. */
+    private void openSite(String url, String label) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException noBrowser) {
+            message(label, "مفيش متصفح على الجهاز يفتح موقع ڤودافون. افتح " + url + " من أي متصفح.");
+        }
+    }
+
+    private void openNearestStore() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=Vodafone+Egypt+branch")));
+        } catch (android.content.ActivityNotFoundException noMaps) {
+            openSite(SITE_STORES, "محدد الفروع");
+        }
+    }
+
+    private void confirmSignOut() {
+        new AlertDialog.Builder(this, dark ? android.R.style.Theme_Material_Dialog_Alert
+                : android.R.style.Theme_Material_Light_Dialog_Alert)
+                .setTitle("تسجيل الخروج")
+                .setMessage("هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.")
+                .setPositiveButton("تسجيل الخروج", (dialog, which) -> signOut())
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void showAbout() {
+        message("My Vodafone", "تطبيق غير رسمي لعرض بيانات حسابك في ڤودافون مصر. بيسجّل الدخول على موقع "
+                + "ڤودافون الرسمي ويقرأ بيانات حسابك الحقيقية، ومش بينفّذ أي عملية على حسابك. "
+                + "الإصدار " + BuildConfig.VERSION_NAME + ".");
+    }
+
+    private void showPrivacy() {
+        message("المساعدة والخصوصية", "ادخل برقم موبايلك وكلمة المرور بتاعة حسابك في ڤودافون. بيانات الدخول "
+                + "بتروح لموقع ڤودافون بس، وكلمة المرور مش بتتخزن على الجهاز. التطبيق بيحفظ توكن الجلسة "
+                + "مشفّر بمفتاح في الجهاز، وبيتمسح لما تسجّل الخروج. أي عملية على حسابك بتتعمل من موقع "
+                + "ڤودافون في المتصفح.");
+    }
+
+    /** A pill that says the tap leaves the app for the operator's site. */
+    private View externalPill(String label, int fill, int foreground, int height, int radius, Runnable callback) {
+        LinearLayout box = row();
+        box.setGravity(Gravity.CENTER);
+        box.setBackground(round(fill, radius));
+        box.setMinimumHeight(dp(height));
+        box.setContentDescription(label);
+        pad(box, 14, 6, 12, 6);
+        addInline(box, text(label, 15, foreground, true));
+        hgap(box, 5);
+        box.addView(new LineIcon(this, "external", foreground), new LinearLayout.LayoutParams(dp(15), dp(15)));
+        action(box, callback);
+        return box;
+    }
+
+    private View externalButton(String label, Runnable callback) {
+        return externalPill(label, accent, onAccent, 50, 26, callback);
+    }
+
+    private void dangerItem(LinearLayout list, String label, Runnable callback) {
+        LinearLayout entry = row();
+        pad(entry, 16, 10, 16, 10);
+        entry.setMinimumHeight(dp(60));
+        entry.addView(new LineIcon(this, "right", accent), new LinearLayout.LayoutParams(dp(18), dp(18)));
+        hgap(entry, 13);
+        addInline(entry, text(label, 15, accent, true));
+        stretch(entry);
+        action(entry, callback);
+        add(list, entry);
     }
 
     private void signOut() {
@@ -490,138 +556,6 @@ public final class MainActivity extends Activity {
         return view;
     }
 
-    private void beginVerification(String report) {
-        requestedReport = report;
-        expiry = SystemClock.elapsedRealtime() + 60_000;
-        show(Screen.OTP);
-    }
-
-    private void otp() {
-        LinearLayout content = scroller(stage, 20, 20);
-        add(content, header("تأكيد رقمك", true, null));
-        gap(content, 56);
-        centeredView(content, iconBubble("lock", accentWash, accentInk, 74, 26));
-        gap(content, 24);
-        add(content, center("كود التحقق", 26, ink, true));
-        gap(content, 10);
-        add(content, center("مافيش رسالة SMS. استخدم الكود التجريبي:", 14, weak, false));
-        TextView sample = center(SAMPLE_CODE, 15, ink, true);
-        sample.setTextDirection(View.TEXT_DIRECTION_LTR);
-        add(content, sample);
-        gap(content, 40);
-
-        FrameLayout inputFrame = new FrameLayout(this);
-        inputFrame.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        LinearLayout cells = row();
-        cells.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        cells.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        TextView[] digits = new TextView[8];
-        for (int i = 0; i < digits.length; i++) {
-            if (i > 0) hgap(cells, 5);
-            digits[i] = center("", 19, ink, true);
-            digits[i].setBackground(stroke(i == 0 ? bg : soft, i == 0 ? accent : soft, i == 0 ? 2 : 1, 15));
-            cells.addView(digits[i], new LinearLayout.LayoutParams(0, dp(51), 1));
-        }
-        inputFrame.addView(cells, new FrameLayout.LayoutParams(MATCH, WRAP));
-        EditText code = new EditText(this);
-        code.setSingleLine(true);
-        code.setInputType(InputType.TYPE_CLASS_NUMBER);
-        code.setTextDirection(View.TEXT_DIRECTION_LTR);
-        code.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
-        code.setContentDescription("كود التحقق التجريبي، 8 أرقام من اليسار إلى اليمين");
-        code.setSaveEnabled(false);
-        code.setCursorVisible(false);
-        code.setSelectAllOnFocus(false);
-        code.setTextColor(Color.TRANSPARENT);
-        code.setBackgroundColor(Color.TRANSPARENT);
-        code.setPadding(0, 0, 0, 0);
-        if (android.os.Build.VERSION.SDK_INT >= 26) code.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        inputFrame.addView(code, new FrameLayout.LayoutParams(MATCH, dp(51)));
-        add(content, inputFrame);
-        gap(content, 14);
-        LinearLayout timerRow = row();
-        TextView timer = text("", 13, weak, false);
-        timer.setTypeface(arabicRegular);
-        timerRow.addView(timer);
-        stretch(timerRow);
-        TextView resend = link("إعادة إرسال الكود", () -> {
-            expiry = SystemClock.elapsedRealtime() + 60_000;
-            code.setText("");
-            startCountdown(timer, (TextView) timerRow.getChildAt(2));
-        });
-        timerRow.addView(resend);
-        add(content, timerRow);
-        TextView feedback = text("", 13, accentInk, true);
-        feedback.setVisibility(View.GONE);
-        add(content, feedback);
-        gap(content, 14);
-        TextView confirm = button("تأكيد", true, () -> {
-            String typed = normalize(code.getText());
-            if (SystemClock.elapsedRealtime() >= expiry || !SAMPLE_CODE.equals(typed)) {
-                feedback.setText(SystemClock.elapsedRealtime() >= expiry ? "انتهى الوقت. جدّد الكود التجريبي." : "راجع الكود التجريبي المكتوب فوق.");
-                feedback.setVisibility(View.VISIBLE);
-                return;
-            }
-            String pending = requestedReport;
-            show(Screen.DASHBOARD);
-            if (pending != null) message(pending, "التقارير التفصيلية مش متاحة في العرض التجريبي. مافيش بيانات حساب حقيقية هنا.");
-        });
-        add(content, confirm);
-        gap(content, 27);
-        add(content, note("info", "الكود ده للعرض بس. التطبيق مش بيبعت ولا بيطلب رسائل تحقق حقيقية."));
-        code.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                String normalized = normalize(s);
-                for (int i = 0; i < digits.length; i++) {
-                    boolean current = i == normalized.length();
-                    digits[i].setText(i < normalized.length() ? String.valueOf(normalized.charAt(i)) : "");
-                    digits[i].setBackground(stroke(current ? bg : soft, current ? accent : soft, current ? 2 : 1, 15));
-                }
-                feedback.setVisibility(View.GONE);
-            }
-            public void afterTextChanged(Editable s) { }
-        });
-        startCountdown(timer, resend);
-    }
-
-    private static String normalize(CharSequence input) {
-        StringBuilder ascii = new StringBuilder();
-        for (int i = 0; i < input.length(); i++) {
-            int digit = Character.digit(input.charAt(i), 10);
-            if (digit >= 0) ascii.append(digit);
-        }
-        return ascii.toString();
-    }
-
-    private void finishCountdown() {
-        if (countdown != null) countdown.cancel();
-        countdown = null;
-    }
-
-    private void startCountdown(TextView timer, TextView resend) {
-        finishCountdown();
-        long remaining = Math.max(0, expiry - SystemClock.elapsedRealtime());
-        resend.setEnabled(remaining == 0);
-        resend.setTextColor(remaining == 0 ? accentInk : weak);
-        if (remaining == 0) {
-            timer.setText("انتهى الوقت");
-            return;
-        }
-        countdown = new CountDownTimer(remaining, 250) {
-            @Override public void onTick(long ms) {
-                long seconds = (ms + 999) / 1000;
-                timer.setText(String.format(Locale.US, "الوقت المتبقي \u2066%02d:%02d\u2069", seconds / 60, seconds % 60));
-            }
-            @Override public void onFinish() {
-                timer.setText("انتهى الوقت");
-                resend.setEnabled(true);
-                resend.setTextColor(accentInk);
-            }
-        }.start();
-    }
-
     private FrameLayout pageLayer, navLayer;
     private LinearLayout navRow;
     private View navPill;
@@ -630,11 +564,8 @@ public final class MainActivity extends Activity {
 
     private Account shownAccount() {
         if (account != null) return account;
-        if (BuildConfig.FIXTURE_LOGIN) {
-            return new Account("حساب تجريبي", SAMPLE_NUMBER, SAMPLE_PLAN, "فليكس", REMAINING, TOTAL,
-                    SAMPLE_RENEWAL, 26, SAMPLE_BALANCE, "جنيه");
-        }
-        return null;
+        // Debug builds only: fixtures live in the debug source set, never in the shipped app.
+        return DemoData.account();
     }
 
     /** Shown when there is no live account to draw: fetching, or the last attempt failed. */
@@ -794,8 +725,7 @@ public final class MainActivity extends Activity {
         switch (tab) {
             case 0: home(content); break;
             case 1: plan(content); break;
-            case 2: reports(content); break;
-            case 3: more(content); break;
+            case 2: more(content); break;
             default: throw new IllegalStateException("Unknown tab");
         }
         ScrollView current = pageScroll;
@@ -842,16 +772,16 @@ public final class MainActivity extends Activity {
         balance.addView(text(shownAccount().currency.isEmpty() ? "جنيه" : shownAccount().currency, 13, weak, true));
         add(values, balance);
         money.addView(values, new LinearLayout.LayoutParams(0, WRAP, 1));
-        money.addView(pill("شحن", accentWash, accentInk, 37, 68, () -> unavailable("شحن")));
+        money.addView(externalPill("شحن", accentWash, accentInk, 37, 68, () -> openSite(SITE_HOME, "شحن")));
         add(content, money);
         section(content, "أهم الخدمات");
         LinearLayout services = row();
         services.setGravity(Gravity.TOP);
-        tile(services, "محدد الفروع", "store");
+        tile(services, "تحديث البيانات", "refresh", this::refreshNow);
         hgap(services, 9);
-        tile(services, "شارك باقتك", "group");
+        tile(services, "محدد الفروع", "store", this::openNearestStore);
         hgap(services, 9);
-        tile(services, "ڤودافون كاش", "wallet");
+        tile(services, "موقع ڤودافون", "external", () -> openSite(SITE_HOME, "موقع ڤودافون"));
         add(content, services);
     }
 
@@ -923,49 +853,21 @@ public final class MainActivity extends Activity {
         add(box, date);
         if (home) {
             gap(box, 23);
-            add(box, planButtons(true));
+            add(box, planButtons());
         }
         return box;
     }
 
     private static String formatUnits(long n) { return String.format(Locale.US, "%,d", n); }
 
-    private LinearLayout planButtons(boolean fromHome) {
+    private LinearLayout planButtons() {
         LinearLayout bar = row();
-        bar.addView(button("إدارة الباقة", true, fromHome ? () -> selectTab(1) : () -> unavailable("إدارة الباقة")),
-                new LinearLayout.LayoutParams(0, WRAP, 1.4f));
-        hgap(bar, 8);
-        bar.addView(pill("أنظمة أخرى", fromHome ? accentWash : soft, fromHome ? accentInk : ink, 50, 26, () -> unavailable("أنظمة أخرى")),
+        bar.addView(button("إدارة الباقة", true, () -> selectTab(1)),
                 new LinearLayout.LayoutParams(0, WRAP, 1));
         return bar;
     }
 
     private void plan(LinearLayout content) {
-        HorizontalScrollView scroll = new HorizontalScrollView(this);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setFillViewport(true);
-        LinearLayout chips = row();
-        scroll.addView(chips, new FrameLayout.LayoutParams(WRAP, WRAP));
-        for (int i = 0; i < PLANS.length; i++) {
-            if (i > 0) hgap(chips, 7);
-            boolean selected = i == planSelection;
-            int index = i;
-            TextView chip = pill(PLANS[i], selected ? (dark ? 0xFFD00012 : accent) : soft, selected ? onAccent : weak, 44, 16, () -> {
-                planSelection = index;
-                scrollOffsets[1] = pageScroll == null ? 0 : pageScroll.getScrollY();
-                renderDashboardPage(0);
-            });
-            chip.setTextSize(13);
-            chip.setSelected(selected);
-            pad(chip, 11, 6, 11, 6);
-            chips.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP, 1));
-        }
-        add(content, scroll);
-        gap(content, 18);
-        if (planSelection != 0) {
-            add(content, empty(PLANS[planSelection], "مافيش بيانات للقسم ده.", "mobile"));
-            return;
-        }
         Account shown = shownAccount();
         add(content, usageCard(false));
         gap(content, 12);
@@ -980,72 +882,32 @@ public final class MainActivity extends Activity {
         listItem(rows, "receipt", "تاريخ التجديد", null, shown.renewalDate, false, false, null);
         add(content, rows);
         gap(content, 15);
-        add(content, planButtons(false));
-    }
-
-    private void reports(LinearLayout content) {
-        LinearLayout notice = row();
-        notice.setGravity(Gravity.TOP);
-        card(notice);
-        pad(notice, 17, 17, 17, 16);
-        notice.addView(iconBubble("lock", accentWash, accentInk, 42, 18));
-        hgap(notice, 13);
-        LinearLayout words = column();
-        add(words, text("محمية بكود تحقق", 16, ink, true));
-        gap(words, 5);
-        add(words, text("في موقع فودافون، ڤودافون بتبعت كود من 8 أرقام قبل فتح التقارير التفصيلية.", 13, weak, false));
-        notice.addView(words, new LinearLayout.LayoutParams(0, WRAP, 1));
-        add(content, notice);
-        section(content, "تقارير المدفوعات");
-        gap(content, 8);
-        LinearLayout reportRows = column();
-        card(reportRows);
-        report(reportRows, "phone", "تفاصيل المكالمات", "كل مكالمة ومدتها وتكلفتها");
-        divider(reportRows);
-        report(reportRows, "receipt", "تقارير المدفوعات", "فواتير ومدفوعات الشهر");
-        divider(reportRows);
-        report(reportRows, "star", "أعلى تقارير", "أكثر الأرقام استهلاكًا");
-        divider(reportRows);
-        report(reportRows, "card", "تفاصيل الدفع", "طرق الدفع والفواتير");
-        add(content, reportRows);
-        gap(content, 22);
-        add(content, center("التقارير التفصيلية مش متاحة في العرض التجريبي.", 12, weak, false));
-    }
-
-    private void report(LinearLayout list, String icon, String title, String subtitle) {
-        listItem(list, icon, title, subtitle, null, false, true, () -> beginVerification(title));
+        add(content, externalButton("إدارة الباقة على موقع ڤودافون", () -> openSite(SITE_HOME, "إدارة الباقة")));
     }
 
     private void more(LinearLayout content) {
         add(content, accountCard());
-        section(content, "خدمات");
-        LinearLayout services = column();
-        card(services);
-        listItem(services, "swap", "تحويل الرصيد", null, null, false, false, () -> unavailable("تحويل الرصيد"));
-        divider(services);
-        listItem(services, "mail", "الرسايل الإخبارية", null, null, false, false, () -> unavailable("الرسايل الإخبارية"));
-        divider(services);
-        listItem(services, "phone", "خدمات المكالمات", null, null, false, false, () -> unavailable("خدمات المكالمات"));
-        add(content, services);
-        section(content, "الشحن والدفع");
-        LinearLayout payment = column();
-        card(payment);
-        listItem(payment, "receipt", "تفاصيل الدفع", null, null, false, false, () -> beginVerification("تفاصيل الدفع"));
-        divider(payment);
-        listItem(payment, "card", "ادفع للغير", null, null, false, false, () -> unavailable("ادفع للغير"));
-        divider(payment);
-        listItem(payment, "wallet", "اشحن للغير", null, null, false, false, () -> unavailable("اشحن للغير"));
-        add(content, payment);
-    }
-
-    private void settings() {
-        LinearLayout content = scroller(stage, 20, 24);
-        add(content, header("الإعدادات", true, null));
-        gap(content, 18);
-        LinearLayout appearance = column();
-        card(appearance);
-        listItem(appearance, "info", "مظهر التطبيق", "اتبع النظام أو اختر الوضع الفاتح أو الغامق", null, false, false, this::themePicker);
-        add(content, appearance);
+        section(content, "إدارة الحساب");
+        LinearLayout accountRows = column();
+        card(accountRows);
+        listItem(accountRows, "refresh", "تحديث البيانات الآن", null, null, false, false, this::refreshNow);
+        divider(accountRows);
+        listItem(accountRows, "external", "فتح حسابي على موقع ڤودافون", null, null, false, false,
+                () -> openSite(SITE_HOME, "حسابي على موقع ڤودافون"));
+        divider(accountRows);
+        listItem(accountRows, "store", "أقرب فرع ڤودافون", null, null, false, false, this::openNearestStore);
+        add(content, accountRows);
+        section(content, "التطبيق");
+        LinearLayout appRows = column();
+        card(appRows);
+        listItem(appRows, "info", "مظهر التطبيق", "حسب النظام أو فاتح أو غامق", null, false, false, this::themePicker);
+        divider(appRows);
+        listItem(appRows, "shield", "المساعدة والخصوصية", null, null, false, false, this::showPrivacy);
+        divider(appRows);
+        listItem(appRows, "star", "عن التطبيق والإصدار", null, "v" + BuildConfig.VERSION_NAME, false, false, this::showAbout);
+        divider(appRows);
+        dangerItem(appRows, "تسجيل الخروج", this::confirmSignOut);
+        add(content, appRows);
     }
 
     private void themePicker() {
@@ -1076,10 +938,10 @@ public final class MainActivity extends Activity {
         popup.setBackgroundDrawable(round(card, 24));
         popup.setElevation(dp(14));
         popup.setOnDismissListener(() -> stage.removeView(dim));
-        menuItem(items, popup, "الإعدادات", () -> show(Screen.SETTINGS));
-        menuItem(items, popup, "المساعدة", () -> message("المساعدة", "ادخل برقم موبايلك وكلمة المرور بتاعة حسابك في ڤودافون. التطبيق بيقرأ بياناتك ومش بينفذ أي إجراء على حسابك."));
-        menuItem(items, popup, "عن التطبيق", () -> message("My Vodafone", "عرض مستقل وغير رسمي لتصميم One UI بالعربية. التطبيق غير مرتبط بڤودافون ولا يستخدم أي بيانات حساب أو خدمات حقيقية."));
-        menuItem(items, popup, "تسجيل الخروج", this::signOut);
+        menuItem(items, popup, "مظهر التطبيق", this::themePicker);
+        menuItem(items, popup, "المساعدة والخصوصية", this::showPrivacy);
+        menuItem(items, popup, "عن التطبيق والإصدار", this::showAbout);
+        menuItem(items, popup, "تسجيل الخروج", this::confirmSignOut);
         popup.showAsDropDown(anchor, 0, dp(5), Gravity.LEFT);
     }
 
@@ -1108,10 +970,6 @@ public final class MainActivity extends Activity {
             dialog.getWindow().setDimAmount(0.40f);
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(44), dp(380)), WRAP);
         }
-    }
-
-    private void unavailable(String feature) {
-        message(feature, "الخدمة دي مش متاحة في التطبيق. التطبيق بيقرأ حسابك بس ومش بينفذ أي إجراء على ڤودافون.");
     }
 
     private interface MenuClick { void run(View anchor); }
@@ -1148,7 +1006,7 @@ public final class MainActivity extends Activity {
         gap(column, 12);
     }
 
-    private void tile(LinearLayout services, String title, String glyph) {
+    private void tile(LinearLayout services, String title, String glyph, Runnable callback) {
         LinearLayout tile = column();
         card(tile);
         tile.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -1157,7 +1015,8 @@ public final class MainActivity extends Activity {
         tile.addView(iconBubble(glyph, accentWash, accentInk, 46, 19));
         gap(tile, 5);
         add(tile, center(title, 13, ink, true));
-        action(tile, () -> unavailable(title));
+        tile.setContentDescription(title);
+        action(tile, callback);
         services.addView(tile, new LinearLayout.LayoutParams(0, WRAP, 1));
     }
 
@@ -1363,6 +1222,7 @@ public final class MainActivity extends Activity {
     private int color(int res) { return getColor(res); }
     private int dp(float value) { return Math.round(getResources().getDisplayMetrics().density * value); }
     private void add(LinearLayout list, View item) { list.addView(item, new LinearLayout.LayoutParams(MATCH, WRAP)); }
+    private void addInline(LinearLayout list, View item) { list.addView(item, new LinearLayout.LayoutParams(WRAP, WRAP)); }
     private void gap(LinearLayout list, int size) { list.addView(new View(this), new LinearLayout.LayoutParams(1, dp(size))); }
     private void hgap(LinearLayout list, int size) { list.addView(new View(this), new LinearLayout.LayoutParams(dp(size), 1)); }
     private void stretch(LinearLayout list) { list.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1)); }

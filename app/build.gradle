@@ -11,14 +11,6 @@ android {
         versionCode 5
         versionName '0.5'
     }
-    buildTypes {
-        debug {
-            buildConfigField "boolean", "FIXTURE_LOGIN", "true"
-        }
-        release {
-            buildConfigField "boolean", "FIXTURE_LOGIN", "false"
-        }
-    }
     buildFeatures {
         buildConfig true
     }
