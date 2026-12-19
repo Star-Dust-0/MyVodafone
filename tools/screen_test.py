@@ -127,17 +127,19 @@ def mode(name, night):
     shot(f'{name}-03-home', 'الباقة الحالية')
     tab('الباقة')
     shot(f'{name}-04-plan', 'نظام الحساب')
+    tab('الخدمات')
+    shot(f'{name}-05-services', 'خدمات خطك')
     tab('المزيد')
-    shot(f'{name}-05-more', 'إدارة الحساب')
+    shot(f'{name}-06-more', 'إدارة الحساب')
     tap('مظهر التطبيق')
     wait_for('حسب النظام')
-    shot(f'{name}-06-appearance', 'حسب النظام')
+    shot(f'{name}-07-appearance', 'حسب النظام')
     back()
     wait_for('إدارة الحساب')
     tap('تسجيل الخروج')
     question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
     wait_for(question)
-    shot(f'{name}-07-signout', question)
+    shot(f'{name}-08-signout', question)
     tap('إلغاء')
     wait_for('إدارة الحساب')
     back()
@@ -156,7 +158,7 @@ def capture_plan_variant(name, variant):
     tap('دخول')
     wait_for('الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-08-plan-{variant}', 'نظام الحساب')
+    shot(f'{name}-09-plan-{variant}', 'نظام الحساب')
 
 
 def exercise_gestures():

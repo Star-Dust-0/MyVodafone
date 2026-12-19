@@ -38,6 +38,7 @@ import io.github.stardust.myvodafone.ui.HomeScreen;
 import io.github.stardust.myvodafone.ui.MoreScreen;
 import io.github.stardust.myvodafone.ui.PlanScreen;
 import io.github.stardust.myvodafone.ui.SignInScreen;
+import io.github.stardust.myvodafone.ui.ServicesScreen;
 import io.github.stardust.myvodafone.ui.UiKit;
 
 /**
@@ -48,14 +49,15 @@ import io.github.stardust.myvodafone.ui.UiKit;
  * changes it is opened on the operator's own site in the browser.
  */
 public final class MainActivity extends Activity
-        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, MoreScreen.Host {
+        implements SignInScreen.Host, HomeScreen.Host, PlanScreen.Host, ServicesScreen.Host, MoreScreen.Host {
     private enum Screen { SIGN_IN, DASHBOARD }
 
-    private static final String[] TABS = {"الرئيسية", "الباقة", "المزيد"};
-    private static final String[] TAB_ICONS = {"home", "mobile", "menu"};
+    private static final String[] TABS = {"الرئيسية", "الباقة", "الخدمات", "المزيد"};
+    private static final String[] TAB_ICONS = {"home", "mobile", "bars", "menu"};
     /** The official site, opened in the browser for anything that writes to the account. */
     private static final String SITE_HOME = "https://web.vodafone.com.eg/spa/myHome";
     private static final String SITE_PORTAL = "https://web.vodafone.com.eg/";
+    private static final String SITE_ORIGIN = "https://web.vodafone.com.eg";
     private static final String SITE_STORES = "https://web.vodafone.com.eg/en/store-locator";
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -65,7 +67,7 @@ public final class MainActivity extends Activity
     private Screen screen = Screen.SIGN_IN;
     private int tab;
     private boolean remember = true;
-    private final int[] scrollOffsets = new int[3];
+    private final int[] scrollOffsets = new int[TABS.length];
     private ScrollView pageScroll;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private SessionStore sessions;
@@ -439,7 +441,8 @@ public final class MainActivity extends Activity
         switch (tab) {
             case 0: new HomeScreen(this, kit, this).build(content); break;
             case 1: new PlanScreen(this, kit, this).build(content); break;
-            case 2: new MoreScreen(this, kit, this).build(content); break;
+            case 2: new ServicesScreen(this, kit, this).build(content); break;
+            case 3: new MoreScreen(this, kit, this).build(content); break;
             default: throw new IllegalStateException("Unknown tab");
         }
         // The moving title is gone by 36dp and the pinned one starts at 38dp, so the two never overlap.
@@ -759,6 +762,10 @@ public final class MainActivity extends Activity
     @Override public void onNearestStore() { openNearestStore(); }
 
     @Override public void onOpenSite() { openSite(SITE_HOME, "حسابي على موقع ڤودافون"); }
+
+    @Override public void onOpenSitePage(String path, String title) {
+        openSite(SITE_ORIGIN + path, title);
+    }
 
     @Override public void onCharge() { openSite(SITE_HOME, "شحن"); }
 
