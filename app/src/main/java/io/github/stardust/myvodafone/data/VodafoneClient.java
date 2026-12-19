@@ -9,13 +9,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
+import java.net.CookieHandler;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,26 +31,108 @@ import java.util.regex.Pattern;
  *
  * <p>The site disables the direct password grant for this client, so the flow is the browser one:
  * an authorization request, the login form it returns, the form post with the number and password,
- * then the code exchanged for tokens. Every call is read-only; nothing here recharges, transfers,
- * subscribes or changes anything on the account.
+ * then the code exchanged for tokens. One cookie jar is shared across every step, because the
+ * identity service binds the form to the session cookie its own first response set.
+ *
+ * <p>Every call is read-only; nothing here recharges, transfers, subscribes or changes anything.
  */
 public final class VodafoneClient {
+    /** One request in the sign-in chain, kept so a failure can be reported precisely. */
+    public static final class Step {
+        public final String name;
+        public final int status;
+        public final String url;
+        public final String note;
+
+        Step(String name, int status, String url, String note) {
+            this.name = name;
+            this.status = status;
+            this.url = url;
+            this.note = note;
+        }
+
+        public String render() {
+            return name + ": " + (status == 0 ? "no response" : String.valueOf(status))
+                    + " · " + url + (note.isEmpty() ? "" : " · " + note);
+        }
+    }
+
+    /** The record of one sign-in attempt: statuses and URLs, never the password or any token. */
+    public static final class Diagnostics {
+        public final List<Step> steps = new ArrayList<>();
+        public boolean blocked;
+
+        void add(String name, Response response) {
+            steps.add(new Step(name, response.code, describe(response.url),
+                    response.code == 0 ? response.note : note(response)));
+            if (response.code == 555 || response.code == 403) blocked = true;
+        }
+
+        void addNote(String name, String note) {
+            steps.add(new Step(name, 0, "", note));
+        }
+
+        public String render() {
+            StringBuilder out = new StringBuilder();
+            for (Step step : steps) {
+                if (out.length() > 0) out.append('\n');
+                out.append(step.render());
+            }
+            return out.toString();
+        }
+
+        /** URL without query values: the parameter names still help, the session code is not logged. */
+        private static String describe(String url) {
+            if (url == null) return "";
+            int query = url.indexOf('?');
+            if (query < 0) return url;
+            StringBuilder shown = new StringBuilder(url.substring(0, query)).append('?');
+            String[] pairs = url.substring(query + 1).split("&");
+            for (int i = 0; i < pairs.length; i++) {
+                if (i > 0) shown.append('&');
+                int equals = pairs[i].indexOf('=');
+                shown.append(equals < 0 ? pairs[i] : pairs[i].substring(0, equals) + "=…");
+            }
+            return shown.toString();
+        }
+
+        private static String note(Response response) {
+            StringBuilder note = new StringBuilder();
+            if (response.contentType != null && !response.contentType.isEmpty()) {
+                note.append(response.contentType.replace("; charset=utf-8", ""));
+            }
+            if (response.code >= 300 && response.code < 400 && response.location != null) {
+                if (note.length() > 0) note.append(", ");
+                note.append("redirect");
+            }
+            if (looksLikeEdgeRejection(response.body)) {
+                if (note.length() > 0) note.append(", ");
+                note.append("edge rejection page");
+            }
+            return note.toString();
+        }
+    }
+
     public static final class Result {
         public final Account account;
         public final LoginError error;
         public final Credentials credentials;
+        public final Diagnostics diagnostics;
 
-        private Result(Account account, LoginError error, Credentials credentials) {
+        private Result(Account account, LoginError error, Credentials credentials, Diagnostics diagnostics) {
             this.account = account;
             this.error = error;
             this.credentials = credentials;
+            this.diagnostics = diagnostics;
         }
 
-        static Result ok(Account account, Credentials credentials) {
-            return new Result(account, null, credentials);
+        static Result ok(Account account, Credentials credentials, Diagnostics diagnostics) {
+            return new Result(account, null, credentials, diagnostics);
         }
 
-        static Result fail(LoginError error) { return new Result(null, error, null); }
+        static Result fail(LoginError error, Diagnostics diagnostics) {
+            return new Result(null, error, null, diagnostics);
+        }
 
         public boolean ok() { return account != null; }
     }
@@ -69,17 +156,26 @@ public final class VodafoneClient {
             "<form[^>]*id=\"kc-form-login\"[^>]*action=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern ANY_FORM = Pattern.compile(
             "<form[^>]*action=\"([^\"]+)\"[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HIDDEN = Pattern.compile(
-            "<input([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern INPUT = Pattern.compile("<input([^>]*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern NAME = Pattern.compile("name=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern VALUE = Pattern.compile("value=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern TYPE = Pattern.compile("type=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern CODE = Pattern.compile("[?&]code=([^&\"'#\\s]+)");
+    private static final Pattern ERROR_TEXT = Pattern.compile(
+            "kc-error-message|invalid username or password|invalid_grant|"
+                    + "اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
+            Pattern.CASE_INSENSITIVE);
 
     /** True once the request shapes below are real; the client sends nothing before that. */
     public static boolean configured() { return true; }
 
+    public VodafoneClient() {
+        // One jar for every step: the identity service binds its login form to the cookie it sets.
+        CookieHandler.setDefault(new CookieManager(null, CookiePolicy.ACCEPT_ALL));
+    }
+
     public Result signIn(String phone, String password) {
+        Diagnostics diag = new Diagnostics();
         try {
             String verifier = randomVerifier();
             String state = randomVerifier();
@@ -90,21 +186,41 @@ public final class VodafoneClient {
                     + "&code_challenge=" + challenge(verifier)
                     + "&code_challenge_method=S256"
                     + "&state=" + state;
-            Response login = send("GET", authorize, null, null, false);
-            if (login.code >= 500) return Result.fail(LoginError.SERVER);
+
+            Response login = follow("GET", authorize, null, null, diag, "authorize");
+            if (login.code == 0) return Result.fail(LoginError.NETWORK, diag);
+            if (login.code == 555 || login.code == 403 || looksLikeEdgeRejection(login.body)) {
+                diag.blocked = true;
+                return Result.fail(LoginError.BLOCKED, diag);
+            }
+            if (login.code >= 500) return Result.fail(LoginError.SERVER, diag);
             String action = formAction(login.body);
-            if (action == null) return Result.fail(LoginError.SITE);
+            if (action == null) {
+                diag.addNote("login form", "no form action in the page that came back");
+                return Result.fail(LoginError.SITE, diag);
+            }
+            diag.addNote("login form", "action found" + (login.body.contains("credentialId")
+                    ? ", with credentialId" : ""));
 
             String form = hiddenFields(login.body)
                     + "&username=" + enc(phone)
                     + "&password=" + enc(password);
             Response posted = send("POST", action, form, null, false);
-            if (posted.code >= 500) return Result.fail(LoginError.SERVER);
+            diag.add("form post", posted);
+            if (posted.code == 0) return Result.fail(LoginError.NETWORK, diag);
+            if (posted.code == 555 || posted.code == 403 || looksLikeEdgeRejection(posted.body)) {
+                diag.blocked = true;
+                return Result.fail(LoginError.BLOCKED, diag);
+            }
+            if (posted.code >= 500) return Result.fail(LoginError.SERVER, diag);
 
             String code = authorizationCode(posted);
             if (code == null) {
-                return Result.fail(looksLikeRejection(posted.body) ? LoginError.PASSWORD : LoginError.SITE);
+                boolean rejected = ERROR_TEXT.matcher(posted.body == null ? "" : posted.body).find();
+                diag.addNote("code", rejected ? "the form came back with a sign-in error" : "no code in the reply");
+                return Result.fail(rejected ? LoginError.PASSWORD : LoginError.SITE, diag);
             }
+            diag.addNote("code", "authorization code received");
 
             Response token = send("POST", TOKEN_URL,
                     "grant_type=authorization_code"
@@ -113,57 +229,68 @@ public final class VodafoneClient {
                             + "&client_id=" + enc(CLIENT_ID)
                             + "&code_verifier=" + verifier,
                     null, true);
+            diag.add("token exchange", token);
             Credentials credentials = credentialsFrom(token, phone);
             if (credentials == null) {
-                return Result.fail(token.code == 400 || token.code == 401
-                        ? LoginError.PASSWORD : LoginError.SERVER);
+                // The password step already produced a code, so a refusal here is the exchange, not the password.
+                diag.addNote("token exchange", "no access token in the reply");
+                return Result.fail(token.code >= 500 ? LoginError.SERVER : LoginError.SITE, diag);
             }
-            return readAccount(credentials);
+            return readAccount(credentials, diag);
         } catch (IOException offline) {
-            return Result.fail(LoginError.NETWORK);
+            diag.addNote("connection", offline.getClass().getSimpleName());
+            return Result.fail(LoginError.NETWORK, diag);
         } catch (Exception unexpected) {
-            return Result.fail(LoginError.SITE);
+            diag.addNote("unexpected", unexpected.getClass().getSimpleName());
+            return Result.fail(LoginError.SITE, diag);
         }
     }
 
     /** Reads the figures again with a stored session, refreshing the token when it has aged out. */
     public Result refresh(Credentials credentials) {
+        Diagnostics diag = new Diagnostics();
         try {
             Credentials current = credentials;
-            if (current.expired()) {
+            if (current.expired() && current.refreshToken != null) {
                 Response token = send("POST", TOKEN_URL,
                         "grant_type=refresh_token&refresh_token=" + enc(current.refreshToken)
                                 + "&client_id=" + enc(CLIENT_ID), null, true);
+                diag.add("token refresh", token);
                 Credentials renewed = credentialsFrom(token, current.phone);
                 if (renewed == null) {
                     return Result.fail(token.code == 400 || token.code == 401
-                            ? LoginError.PASSWORD : LoginError.SERVER);
+                            ? LoginError.PASSWORD : LoginError.SERVER, diag);
                 }
                 current = renewed;
             }
-            Result result = readAccount(current);
+            Result result = readAccount(current, diag);
             if (result.error == LoginError.PASSWORD && current.refreshToken != null) {
-                // A token the site no longer honours: try the refresh path once before giving up.
                 Response token = send("POST", TOKEN_URL,
                         "grant_type=refresh_token&refresh_token=" + enc(current.refreshToken)
                                 + "&client_id=" + enc(CLIENT_ID), null, true);
+                diag.add("token refresh", token);
                 Credentials renewed = credentialsFrom(token, current.phone);
-                if (renewed == null) return Result.fail(LoginError.PASSWORD);
-                return readAccount(renewed);
+                if (renewed == null) return Result.fail(LoginError.PASSWORD, diag);
+                return readAccount(renewed, diag);
             }
             return result;
         } catch (IOException offline) {
-            return Result.fail(LoginError.NETWORK);
+            diag.addNote("connection", offline.getClass().getSimpleName());
+            return Result.fail(LoginError.NETWORK, diag);
         } catch (Exception unexpected) {
-            return Result.fail(LoginError.SITE);
+            diag.addNote("unexpected", unexpected.getClass().getSimpleName());
+            return Result.fail(LoginError.SITE, diag);
         }
     }
 
-    private Result readAccount(Credentials credentials) throws Exception {
+    private Result readAccount(Credentials credentials, Diagnostics diag) throws Exception {
         String msisdn = claim(credentials.accessToken, "msisdn");
         String serviceClass = claim(credentials.accessToken, "serviceClassCode");
         String ratePlan = claim(credentials.accessToken, "ratePlanCode");
-        if (msisdn == null) return Result.fail(LoginError.SITE);
+        if (msisdn == null) {
+            diag.addNote("token claims", "no msisdn in the access token");
+            return Result.fail(LoginError.SITE, diag);
+        }
 
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + credentials.accessToken);
@@ -173,19 +300,29 @@ public final class VodafoneClient {
 
         Response usage = send("GET", USAGE_URL
                 + "?bucket.product.publicIdentifier=" + enc(msisdn) + "&@type=aggregated", null, headers, true);
-        if (usage.code == 401) return Result.fail(LoginError.PASSWORD);
-        if (usage.code == 555 || usage.code == 403) return Result.fail(LoginError.SITE);
-        if (usage.code >= 500) return Result.fail(LoginError.SERVER);
-        if (usage.code >= 400) return Result.fail(LoginError.SITE);
+        diag.add("usage report", usage);
+        if (usage.code == 0) return Result.fail(LoginError.NETWORK, diag);
+        if (usage.code == 401) return Result.fail(LoginError.PASSWORD, diag);
+        if (usage.code == 555 || usage.code == 403 || looksLikeEdgeRejection(usage.body)) {
+            diag.blocked = true;
+            return Result.fail(LoginError.BLOCKED, diag);
+        }
+        if (usage.code >= 500) return Result.fail(LoginError.SERVER, diag);
+        if (usage.code >= 400) return Result.fail(LoginError.SITE, diag);
 
         String planBody = "";
         if (serviceClass != null) {
             Response plan = send("GET", PLAN_URL + enc(serviceClass) + PLAN_VERSION, null, null, true);
+            diag.add("plan record", plan);
             if (plan.code == 200) planBody = plan.body;
         }
 
         Account account = DashboardParser.parse(usage.body, planBody, credentials.phone, msisdn, ratePlan);
-        return account == null ? Result.fail(LoginError.SITE) : Result.ok(account, credentials);
+        if (account == null) {
+            diag.addNote("figures", "the usage report did not contain the expected entries");
+            return Result.fail(LoginError.SITE, diag);
+        }
+        return Result.ok(account, credentials, diag);
     }
 
     private static Credentials credentialsFrom(Response token, String phone) {
@@ -205,17 +342,42 @@ public final class VodafoneClient {
         final int code;
         final String body;
         final String location;
+        final String url;
+        final String contentType;
+        final String note;
 
-        Response(int code, String body, String location) {
+        Response(int code, String body, String location, String url, String contentType, String note) {
             this.code = code;
             this.body = body;
             this.location = location;
+            this.url = url;
+            this.contentType = contentType;
+            this.note = note;
         }
+    }
+
+    /** Follows redirects by hand so every hop is recorded and the code can be read from Location. */
+    private Response follow(String method, String url, String form, Map<String, String> headers,
+                            Diagnostics diag, String label) throws IOException {
+        Response response = send(method, url, form, headers, false);
+        int hop = 1;
+        while (response.code >= 300 && response.code < 400 && response.location != null && hop <= 5) {
+            String next = resolve(response.url, response.location);
+            response = send("GET", next, null, headers, false);
+            hop++;
+        }
+        diag.add(label, response);
+        return response;
     }
 
     private Response send(String method, String url, String form, Map<String, String> headers,
                           boolean followRedirects) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection connection;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+        } catch (IOException unreachable) {
+            return new Response(0, "", null, url, null, unreachable.getClass().getSimpleName());
+        }
         try {
             connection.setRequestMethod(method);
             connection.setInstanceFollowRedirects(followRedirects);
@@ -239,9 +401,20 @@ public final class VodafoneClient {
             }
             int code = connection.getResponseCode();
             InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            return new Response(code, read(stream), connection.getHeaderField("Location"));
+            return new Response(code, read(stream), connection.getHeaderField("Location"), url,
+                    connection.getHeaderField("Content-Type"), "");
+        } catch (IOException offline) {
+            return new Response(0, "", null, url, null, offline.getClass().getSimpleName());
         } finally {
             connection.disconnect();
+        }
+    }
+
+    private static String resolve(String base, String location) {
+        try {
+            return new URL(new URL(base), location).toString();
+        } catch (Exception malformed) {
+            return location;
         }
     }
 
@@ -271,7 +444,7 @@ public final class VodafoneClient {
 
     private static String hiddenFields(String html) {
         StringBuilder fields = new StringBuilder();
-        Matcher inputs = HIDDEN.matcher(html == null ? "" : html);
+        Matcher inputs = INPUT.matcher(html == null ? "" : html);
         while (inputs.find()) {
             String attributes = inputs.group(1);
             Matcher type = TYPE.matcher(attributes);
@@ -296,14 +469,15 @@ public final class VodafoneClient {
         return match.find() ? match.group(1) : null;
     }
 
-    private static boolean looksLikeRejection(String body) {
-        if (body == null) return false;
+    /** Their edge answers a refused client with an HTML rejection page, not a clean status. */
+    private static boolean looksLikeEdgeRejection(String body) {
+        if (body == null || body.isEmpty()) return false;
         String lower = body.toLowerCase();
-        return lower.contains("kc-error-message")
-                || lower.contains("invalid username or password")
-                || lower.contains("invalid_grant")
-                || body.contains("اسم المستخدم أو كلمة المرور غير صحيحة")
-                || body.contains("بيانات الدخول غير صحيحة");
+        return lower.contains("request rejected")
+                || lower.contains("the requested url was rejected")
+                || lower.contains("support id")
+                || lower.contains("access denied")
+                || (lower.contains("<html") && lower.contains("blocked"));
     }
 
     private static String claim(String jwt, String name) {

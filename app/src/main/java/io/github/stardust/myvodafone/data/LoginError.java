@@ -11,5 +11,7 @@ public enum LoginError {
     /** The site answered, but not in a shape this build understands. */
     SITE,
     /** The site is reachable but failing on its side. */
-    SERVER
+    SERVER,
+    /** Their edge refused the client outright, which is not a wrong password. */
+    BLOCKED
 }

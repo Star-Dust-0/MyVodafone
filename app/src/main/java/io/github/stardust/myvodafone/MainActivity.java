@@ -72,6 +72,7 @@ public final class MainActivity extends Activity {
     private Account account;
     private Credentials credentials;
     private LoginError signInFailure;
+    private VodafoneClient.Diagnostics lastDiagnostics;
     private boolean busy;
     private String phoneValue = "", passwordValue = "";
     private EditText phoneInput, passwordInput;
@@ -298,6 +299,12 @@ public final class MainActivity extends Activity {
         if (signInFailure != null) {
             gap(content, 12);
             add(content, errorNote(errorMessage(signInFailure)));
+            if (lastDiagnostics != null && !lastDiagnostics.steps.isEmpty()) {
+                gap(content, 4);
+                TextView details = link("تفاصيل المحاولة", this::showDiagnostics);
+                details.setTextSize(12);
+                add(content, details);
+            }
         }
         gap(content, 14);
         TextView submit = button(busy ? "بيدخل…" : "دخول", true, this::submit);
@@ -403,6 +410,7 @@ public final class MainActivity extends Activity {
                 } else {
                     passwordValue = "";
                     signInFailure = result.error;
+                    lastDiagnostics = result.diagnostics;
                     show(Screen.SIGN_IN);
                 }
             });
@@ -421,6 +429,7 @@ public final class MainActivity extends Activity {
                 } else {
                     account = null;
                     signInFailure = result.error;
+                    lastDiagnostics = result.diagnostics;
                     if (result.error == LoginError.PASSWORD) sessions.clear();
                     show(Screen.SIGN_IN);
                 }
@@ -443,9 +452,34 @@ public final class MainActivity extends Activity {
             case PASSWORD: return "الرقم أو كلمة المرور مش صح. جرب تاني.";
             case NETWORK: return "مفيش اتصال بالإنترنت. اتأكد من الشبكة وجرب تاني.";
             case SERVER: return "ڤودافون مش بترد دلوقتي. جرب بعد شوية.";
+            case BLOCKED: return "حماية موقع ڤودافون رفضت الطلب من التطبيق. ده مش خطأ في الرقم أو كلمة المرور.";
             case SITE:
             default: return "صفحة ڤودافون اتغيرت ومش قادرين نقرا بياناتك دلوقتي.";
         }
+    }
+
+    private void showDiagnostics() {
+        if (lastDiagnostics == null) return;
+        String text = lastDiagnostics.render();
+        TextView body = text(text, 12, ink, false);
+        body.setTextDirection(View.TEXT_DIRECTION_LTR);
+        body.setTextIsSelectable(true);
+        int pad = dp(18);
+        body.setPadding(pad, dp(12), pad, dp(6));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        new AlertDialog.Builder(this)
+                .setTitle("تفاصيل محاولة الدخول")
+                .setView(scroll)
+                .setPositiveButton("نسخ", (dialog, which) -> {
+                    android.content.ClipboardManager clipboard =
+                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("تفاصيل الدخول", text));
+                    }
+                })
+                .setNegativeButton("تمام", null)
+                .show();
     }
 
     private TextView errorNote(String message) {
