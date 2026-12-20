@@ -1,5 +1,25 @@
 # Release notes
 
+## 1.0.4
+
+Three defects from his own phone, each traced to its cause.
+
+- **The package bar on the home card draws again.** It was resized by a layout listener, which left
+  it at zero width while the figures beside it were right; it is now one view that paints its own
+  fraction, with explicit bounds on both screens.
+- **The package lifetime counts again.** "0 يوم على التجديد" was not a counting error: the renewal
+  date never parsed, because one pattern only fitted the offset shape his line does not send. Every
+  shape the operator's services use is now read - offset with or without a colon, a Z suffix, a
+  bare date, a local time, a /Date(…)/ stamp - and a missing date says so instead of showing zero.
+- **"إدارة الباقة على موقع ڤودافون" opens the page.** Its handler only switched to the tab it was
+  already on. It opens the site's own page inside the app, as the recharge, account and store
+  entries now do.
+- **Internet and call sub-bundles read as consumption**: what he has used out of what the plan
+  gives, marked المستهلك, instead of a "0 من 111" that looked like nothing was left. A sub-bundle
+  with nothing to say is not drawn at all.
+- **The sign-in mark is Vodafone's own asset**, taken path for path from the sprite their site
+  serves, instead of a hand-drawn approximation.
+
 ## 1.0.3
 
 A services tab and a recharge screen, both built from what the account really reports.
