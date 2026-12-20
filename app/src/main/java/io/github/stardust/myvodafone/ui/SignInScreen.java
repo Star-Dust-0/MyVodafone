@@ -66,15 +66,13 @@ public final class SignInScreen {
         kit.gap(content, signTop);
         LinearLayout brand = kit.row();
         kit.pad(brand, 0, 0, 0, 0);
-        FrameLayout mark = new FrameLayout(activity);
-        mark.setLayoutParams(new LinearLayout.LayoutParams(kit.dp(54), kit.dp(54)));
-        mark.setBackground(kit.round(kit.accent, 28));
-        android.widget.ImageView logo = new android.widget.ImageView(activity);
-        logo.setImageResource(R.drawable.ic_signin_mark);
-        logo.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-        mark.addView(logo, new FrameLayout.LayoutParams(kit.dp(31), kit.dp(31), Gravity.CENTER));
-        mark.setClipToOutline(true);
-        brand.addView(mark);
+        // The operator's own mark, as their site serves it: the asset carries its red disc itself,
+        // so the app draws no shape behind it.
+        android.widget.ImageView mark = new android.widget.ImageView(activity);
+        mark.setImageResource(R.drawable.ic_vodafone_logo);
+        mark.setContentDescription("Vodafone");
+        mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        brand.addView(mark, new LinearLayout.LayoutParams(kit.dp(54), kit.dp(54)));
         kit.hgap(brand, 12);
         LinearLayout wordmark = kit.column();
         kit.add(wordmark, kit.text("My Vodafone", 18, kit.ink, true));

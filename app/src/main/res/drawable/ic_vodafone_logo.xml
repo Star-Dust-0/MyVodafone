@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Vodafone's own mark, taken as an asset rather than redrawn.
+
+  Source: the operator's site itself - the #icon-vodafone-logo symbol in the sprite their web app
+  ships (web.vodafone.com.eg, viewBox 0 0 48 48). The path data, the fill and the white hairline
+  are theirs, character for character; only the container changed from an SVG symbol to an Android
+  vector drawable. Nothing here is traced, approximated or recoloured by hand.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- The red disc. -->
+    <path
+        android:fillColor="#E60000"
+        android:fillType="evenOdd"
+        android:pathData="M47.95,23.952a23.993,23.993 0 0 1 -24,24 23.907,23.907 0 0 1 -23.9,-24 23.886,23.886 0 0 1 23.9,-23.9 23.972,23.972 0 0 1 24,23.9" />
+
+    <!-- The hairline the site keeps on the disc's edge. -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.216"
+        android:strokeMiterLimit="2.613"
+        android:pathData="M47.95,23.952a23.993,23.993 0 0 1 -24,24 23.907,23.907 0 0 1 -23.9,-24 23.886,23.886 0 0 1 23.9,-23.9 23.972,23.972 0 0 1 24,23.9z" />
+
+    <!-- The speech mark. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M37.877,25.142a13.023,13.023 0 0 1 -13.222,12.822c-8.051,0 -13.536,-7.04 -13.395,-14.929 0,-11.532 9.626,-20.867 21.519,-20.867q0.743,0 1.472,0.049c-4.245,2.056 -7.143,5.907 -7.288,10.353a12.92,12.92 0 0 1 10.914,12.572" />
+</vector>
