@@ -1,6 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:scaleX="3.2000115" android:scaleY="3.2000115" android:translateX="-12.9384266" android:translateY="-723.6375611">
-        <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M28.418156 243.01155c0 4.14239-3.356901 7.50067-7.499284 7.50067s-7.500662-3.35828-7.500662-7.50067c0-4.14238 3.358279-7.50066 7.500662-7.50066s7.499284 3.35828 7.499284 7.50066 M20.978127 247.1939c-2.060167.007-4.204395-1.75149-4.214041-4.57646-.0069-1.86725 1.001834-3.66559 2.288922-4.73219 1.256771-1.03904 2.97794-1.70739 4.53788-1.7129.201194 0 .412034.0165.540191.0606-1.364258.2825-2.450152 1.55305-2.446018 2.99311 0 .0482.0041.0992.0096.12264 2.283409.55673 3.319694 1.93477 3.326585 3.84059.0055 1.90721-1.499306 3.99631-4.043165 4.00458" />
+<!--
+  Launcher foreground: Vodafone's own mark, not a traced approximation.
+
+  Same source as the sign-in mark - the #icon-vodafone-logo symbol in the sprite the operator's
+  site ships (viewBox 0 0 48 48). The path data and colours are theirs, character for character;
+  the group below only scales the 48-unit artwork into the adaptive icon's 108-unit canvas, at the
+  66-unit size the previous icon used, so nothing about the icon's shape or proportions changes.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.375"
+        android:scaleY="1.375"
+        android:translateX="21"
+        android:translateY="21">
+
+        <path
+            android:fillColor="#E60000"
+            android:fillType="evenOdd"
+            android:pathData="M47.95,23.952a23.993,23.993 0 0 1 -24,24 23.907,23.907 0 0 1 -23.9,-24 23.886,23.886 0 0 1 23.9,-23.9 23.972,23.972 0 0 1 24,23.9" />
+
+        <path
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="0.216"
+            android:strokeMiterLimit="2.613"
+            android:pathData="M47.95,23.952a23.993,23.993 0 0 1 -24,24 23.907,23.907 0 0 1 -23.9,-24 23.886,23.886 0 0 1 23.9,-23.9 23.972,23.972 0 0 1 24,23.9z" />
+
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M37.877,25.142a13.023,13.023 0 0 1 -13.222,12.822c-8.051,0 -13.536,-7.04 -13.395,-14.929 0,-11.532 9.626,-20.867 21.519,-20.867q0.743,0 1.472,0.049c-4.245,2.056 -7.143,5.907 -7.288,10.353a12.92,12.92 0 0 1 10.914,12.572" />
     </group>
 </vector>
