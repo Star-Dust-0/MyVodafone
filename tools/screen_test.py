@@ -127,6 +127,9 @@ def mode(name, night):
     shot(f'{name}-03-home', 'الباقة الحالية')
     tab('الباقة')
     shot(f'{name}-04-plan', 'نظام الحساب')
+    # The button sits under the allowance cards, so the page has to scroll to reach it.
+    swipe(412, 1200, 412, 500)
+    time.sleep(0.6)
     tap('إدارة الباقة على موقع ڤودافون')
     time.sleep(14)
     shot(f'{name}-04b-manage-plan', 'إدارة الباقة')
