@@ -28,8 +28,8 @@ My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone
 | <img src="docs/screenshots/light-signin.png" width="260"> | <img src="docs/screenshots/light-home.png" width="260"> |
 | **Plan** | **Services** |
 | <img src="docs/screenshots/light-plan.png" width="260"> | <img src="docs/screenshots/light-services.png" width="260"> |
-| **Recharge** | **Review before paying** |
-| <img src="docs/screenshots/light-recharge.png" width="260"> | <img src="docs/screenshots/light-recharge-review.png" width="260"> |
+| **Recharge, in the app** | **Transfer, in the app** |
+| <img src="docs/screenshots/light-recharge.png" width="260"> | <img src="docs/screenshots/light-transfer.png" width="260"> |
 | **More** | |
 | <img src="docs/screenshots/light-more.png" width="260"> | |
 
@@ -38,8 +38,8 @@ My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone
 | <img src="docs/screenshots/dark-signin.png" width="260"> | <img src="docs/screenshots/dark-home.png" width="260"> |
 | **Plan (dark)** | **Services (dark)** |
 | <img src="docs/screenshots/dark-plan.png" width="260"> | <img src="docs/screenshots/dark-services.png" width="260"> |
-| **Recharge (dark)** | **Review (dark)** |
-| <img src="docs/screenshots/dark-recharge.png" width="260"> | <img src="docs/screenshots/dark-recharge-review.png" width="260"> |
+| **Recharge (dark)** | **Transfer (dark)** |
+| <img src="docs/screenshots/dark-recharge.png" width="260"> | <img src="docs/screenshots/dark-transfer.png" width="260"> |
 | **More (dark)** | |
 | <img src="docs/screenshots/dark-more.png" width="260"> | |
 
