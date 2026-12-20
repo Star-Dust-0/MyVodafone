@@ -220,14 +220,77 @@ final class DashboardParser {
         }
     }
 
+    /**
+     * Reads the renewal date whatever shape the operator sends.
+     *
+     * <p>The same field arrives as {@code 2027-01-15T00:00:00.000+0000} on one line and as an
+     * ISO-8601 offset with a colon, a bare date, a {@code Z} suffix or a {@code /Date(…)/} stamp on
+     * another. One pattern that only fits the first shape left a live package reading "0 days", so
+     * every known shape is tried and the value is normalised before parsing rather than guessed at.
+     */
     private static Date date(String value) {
-        if (value == null || value.length() < 10) return null;
-        String[] patterns = {"yyyy-MM-dd'T'HH:mm:ss.SSSZ", "yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd"};
+        if (value == null) return null;
+        String text = value.trim();
+        if (text.length() < 8) return null;
+
+        // "/Date(1767225600000+0000)/" and its shorter forms.
+        if (text.startsWith("/Date(") && text.endsWith(")/")) {
+            String digits = text.substring(6, text.length() - 2);
+            int cut = digits.length();
+            for (int i = 1; i < digits.length(); i++) {
+                char c = digits.charAt(i);
+                if (c == '+' || c == '-') {
+                    cut = i;
+                    break;
+                }
+            }
+            try {
+                return new Date(Long.parseLong(digits.substring(0, cut)));
+            } catch (NumberFormatException notAnEpoch) {
+                return null;
+            }
+        }
+
+        // A bare epoch in seconds or milliseconds.
+        if (text.matches("\\d{10,13}")) {
+            long epoch = Long.parseLong(text);
+            return new Date(text.length() <= 10 ? epoch * 1000L : epoch);
+        }
+
+        // Normalise the offset so one set of patterns covers "+0000", "+00:00", "Z" and a space
+        // before the offset, all of which the operator's own services use.
+        String normalised = text.replace(' ', 'T');
+        int timeStart = normalised.indexOf('T');
+        if (timeStart > 0) {
+            String head = normalised.substring(0, timeStart);
+            String tail = normalised.substring(timeStart + 1);
+            if (tail.endsWith("Z") || tail.endsWith("z")) {
+                tail = tail.substring(0, tail.length() - 1) + "+0000";
+            }
+            int plus = Math.max(tail.lastIndexOf('+'), tail.lastIndexOf('-'));
+            if (plus > 0) {
+                String zone = tail.substring(plus);
+                String clock = tail.substring(0, plus);
+                zone = zone.replace(":", "");
+                if (zone.length() == 3) zone = zone + "00";
+                if (zone.length() == 5) {
+                    tail = clock + zone;
+                }
+            }
+            normalised = head + "T" + tail;
+        }
+
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSSZ", "yyyy-MM-dd'T'HH:mm:ssZ",
+                "yyyy-MM-dd'T'HH:mmZ", "yyyy-MM-dd'T'HH:mm:ss.SSS",
+                "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy"
+        };
         for (String pattern : patterns) {
             try {
                 SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+                format.setLenient(false);
                 format.setTimeZone(TimeZone.getTimeZone("UTC"));
-                return format.parse(value);
+                return format.parse(normalised);
             } catch (Exception next) {
                 // Try the next shape.
             }

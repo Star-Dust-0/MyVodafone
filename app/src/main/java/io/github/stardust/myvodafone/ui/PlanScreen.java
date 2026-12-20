@@ -86,20 +86,9 @@ public final class PlanScreen {
         kit.gap(box, 2);
         kit.add(box, kit.text(figureCaption(bucket), 13, kit.weak, true));
         kit.gap(box, 14);
-        FrameLayout progress = new FrameLayout(activity);
+        MeterView progress = new MeterView(activity, kit.soft, kit.accent, kit.dp(7));
         progress.setContentDescription(bucket.remainingText() + " من " + bucket.totalText());
-        progress.setBackground(kit.round(kit.soft, 7));
-        View fill = new View(activity);
-        fill.setBackground(kit.round(kit.accent, 7));
-        progress.addView(fill, new FrameLayout.LayoutParams(0, UiKit.MATCH, Gravity.START));
-        progress.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int width = Math.round((r - l) * bucket.progress());
-            android.view.ViewGroup.LayoutParams p = fill.getLayoutParams();
-            if (p.width != width) {
-                p.width = width;
-                fill.setLayoutParams(p);
-            }
-        });
+        progress.setFraction(bucket.progress());
         progress.setVisibility(bucket.hasTotal() ? View.VISIBLE : View.GONE);
         box.addView(progress, new LinearLayout.LayoutParams(UiKit.MATCH, kit.dp(8)));
         if (!bucket.renewalDate.isEmpty()) {

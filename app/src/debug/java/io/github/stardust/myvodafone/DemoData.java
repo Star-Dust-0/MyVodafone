@@ -13,13 +13,13 @@ public final class DemoData {
     /** The payload the portal actually returns for his line, counters for services he has not got included. */
     private static final String USAGE_WITH_UNSUBSCRIBED = "["
             + "{\"@type\":\"FLEX\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-            + "{\"amount\":2884,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
-            + "\"bucketCounter\":[{\"value\":{\"amount\":116}}]}]},"
+            + "{\"amount\":2815,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-15T00:00:00.000+00:00\"}}}],"
+            + "\"bucketCounter\":[{\"value\":{\"amount\":185}}]}]},"
             + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-            + "{\"amount\":-49,\"units\":\"DataFlexes\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
+            + "{\"amount\":-49,\"units\":\"DataFlexes\",\"validFor\":{\"endDateTime\":\"2027-01-15T00:00:00.000+00:00\"}}}],"
             + "\"bucketCounter\":[{\"value\":{\"amount\":49}}]}]},"
             + "{\"@type\":\"OTHERS\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-            + "{\"amount\":-66,\"units\":\"VoiceFlexes\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
+            + "{\"amount\":-66,\"units\":\"VoiceFlexes\",\"validFor\":{\"endDateTime\":\"2027-01-15T00:00:00.000+00:00\"}}}],"
             + "\"bucketCounter\":[{\"value\":{\"amount\":66}}]}]},"
             + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
             + "{\"amount\":1.20,\"units\":\"LE\"}}]}]}"
@@ -27,8 +27,8 @@ public final class DemoData {
     /** The same line without the counters for services it does not carry. */
     private static final String USAGE_SUBSCRIBED = "["
             + "{\"@type\":\"FLEX\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-            + "{\"amount\":2884,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-20T00:00:00.000+0000\"}}}],"
-            + "\"bucketCounter\":[{\"value\":{\"amount\":116}}]}]},"
+            + "{\"amount\":2815,\"units\":\"FLEX\",\"validFor\":{\"endDateTime\":\"2027-01-15T00:00:00.000+00:00\"}}}],"
+            + "\"bucketCounter\":[{\"value\":{\"amount\":185}}]}]},"
             + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
             + "{\"amount\":1.20,\"units\":\"LE\"}}]}]}"
             + "]";

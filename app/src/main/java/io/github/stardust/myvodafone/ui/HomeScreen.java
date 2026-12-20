@@ -111,14 +111,21 @@ public final class HomeScreen {
             kit.add(box, kit.text(PlanScreen.figureCaption(primary), 13, kit.weak, true));
             kit.gap(box, 15);
             if (primary.hasTotal()) {
-                kit.add(box, progress(primary));
+                // Explicit bounds: added with wrap-content the meter measured itself to nothing and
+                // drew an empty track while the figures beside it were right.
+                box.addView(progress(primary), new LinearLayout.LayoutParams(UiKit.MATCH, kit.dp(8)));
                 kit.gap(box, 15);
             }
-            LinearLayout date = kit.row();
-            date.addView(kit.text(primary.daysToRenewal + " يوم على التجديد", 12, kit.weak, false),
-                    new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
-            date.addView(kit.text(primary.renewalDate, 12, kit.ink, true));
-            kit.add(box, date);
+            if (primary.renewalDate.isEmpty()) {
+                // No date from the site means no countdown: "0 days" would read as an expired package.
+                kit.add(box, kit.text("تاريخ التجديد مش ظاهر على حسابك", 12, kit.weak, false));
+            } else {
+                LinearLayout date = kit.row();
+                date.addView(kit.text(primary.daysToRenewal + " يوم على التجديد", 12, kit.weak, false),
+                        new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+                date.addView(kit.text(primary.renewalDate, 12, kit.ink, true));
+                kit.add(box, date);
+            }
         }
         kit.gap(box, 23);
         LinearLayout bar = kit.row();
@@ -147,21 +154,10 @@ public final class HomeScreen {
         return money;
     }
 
-    private FrameLayout progress(UsageBucket bucket) {
-        FrameLayout bar = new FrameLayout(activity);
+    private MeterView progress(UsageBucket bucket) {
+        MeterView bar = new MeterView(activity, kit.soft, kit.accent, kit.dp(7));
         bar.setContentDescription(bucket.remainingText() + " من " + bucket.totalText());
-        bar.setBackground(kit.round(kit.soft, 7));
-        View fill = new View(activity);
-        fill.setBackground(kit.round(kit.accent, 7));
-        bar.addView(fill, new FrameLayout.LayoutParams(0, UiKit.MATCH, Gravity.START));
-        bar.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int width = Math.round((r - l) * bucket.progress());
-            android.view.ViewGroup.LayoutParams p = fill.getLayoutParams();
-            if (p.width != width) {
-                p.width = width;
-                fill.setLayoutParams(p);
-            }
-        });
+        bar.setFraction(bucket.progress());
         bar.setMinimumHeight(kit.dp(8));
         return bar;
     }

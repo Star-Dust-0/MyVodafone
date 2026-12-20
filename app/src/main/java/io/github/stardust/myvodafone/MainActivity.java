@@ -827,17 +827,16 @@ public final class MainActivity extends Activity
 
     @Override public void onNearestStore() { openNearestStore(); }
 
-    @Override public void onOpenSite() { openSite(SITE_HOME, "حسابي على موقع ڤودافون"); }
+    @Override public void onOpenSite() { openInApp("/spa/myHome", "حسابي على موقع ڤودافون"); }
 
     @Override public void onOpenSitePage(String path, String title) {
         openInApp(path, title);
     }
 
-    @Override public void onCharge() { openSite(SITE_HOME, "شحن"); }
+    @Override public void onCharge() { openInApp("/spa/recharge", "شحن الرصيد"); }
 
-    @Override public void onManagePlan() {
-        if (screen == Screen.DASHBOARD && tab != 1) selectTab(1);
-    }
+    // This button is on the plan tab itself, so switching tabs did nothing when it was tapped.
+    @Override public void onManagePlan() { openInApp("/spa/myHome", "إدارة الباقة"); }
 
     @Override public void onAccountDetails() {
         message("حسابي", "الأرقام دي جاية من حسابك على ڤودافون زي ما هي في الداشبورد.");
@@ -864,13 +863,7 @@ public final class MainActivity extends Activity
         }
     }
 
-    private void openNearestStore() {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=Vodafone+Egypt+branch")));
-        } catch (android.content.ActivityNotFoundException noMaps) {
-            openSite(SITE_STORES, "محدد الفروع");
-        }
-    }
+    private void openNearestStore() { openInApp("/spa/storeLocator", "محدد الفروع"); }
 
     private void confirmSignOut() {
         new AlertDialog.Builder(this, kit.dark ? android.R.style.Theme_Material_Dialog_Alert
