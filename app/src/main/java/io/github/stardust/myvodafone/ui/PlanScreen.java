@@ -34,8 +34,15 @@ public final class PlanScreen {
             kit.add(content, kit.empty("لا توجد باقة نشطة حالياً",
                     "الحساب ده عليه رصيد بس، ومفيش باقة مسجّلة عليه.", "mobile"));
         } else {
+            UsageBucket primary = shown.primaryBucket();
             for (UsageBucket bucket : shown.buckets) {
-                kit.add(content, bucketCard(bucket));
+                if (bucket == primary) {
+                    kit.add(content, bucketCard(bucket));
+                } else if (bucket.applicable()) {
+                    // The sub-bundles are what he has used of what the plan gives, not what is left:
+                    // a card reading "0 من 111" said nothing about his package.
+                    kit.add(content, consumptionCard(bucket));
+                }
                 kit.gap(content, 12);
             }
         }
@@ -52,6 +59,42 @@ public final class PlanScreen {
         kit.add(content, rows);
         kit.gap(content, 15);
         kit.add(content, kit.externalButton("إدارة الباقة على موقع ڤودافون", host::onManagePlan));
+    }
+
+    /** A sub-bundle as consumption: what has gone out of what the plan gives. */
+    private LinearLayout consumptionCard(UsageBucket bucket) {
+        LinearLayout box = kit.column();
+        kit.card(box);
+        kit.pad(box, 18, 16, 18, 18);
+        LinearLayout header = kit.row();
+        TextView title = kit.text(bucket.titleAr, 15, kit.ink, true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(title, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+        kit.hgap(header, 8);
+        header.addView(kit.tag("المستهلك", kit.soft, kit.weak));
+        kit.add(box, header);
+        kit.gap(box, 10);
+        TextView main = kit.text(bucket.usedText(), 30, kit.ink, true);
+        main.setMaxLines(1);
+        main.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        kit.add(box, main);
+        kit.gap(box, 2);
+        kit.add(box, kit.text("من " + bucket.totalText(), 13, kit.weak, true));
+        kit.gap(box, 14);
+        MeterView progress = new MeterView(activity, kit.soft, kit.accent, kit.dp(7));
+        progress.setContentDescription("اتستهلك " + bucket.usedText() + " من " + bucket.totalText());
+        progress.setFraction(bucket.usedProgress());
+        box.addView(progress, new LinearLayout.LayoutParams(UiKit.MATCH, kit.dp(8)));
+        if (!bucket.renewalDate.isEmpty()) {
+            kit.gap(box, 14);
+            LinearLayout date = kit.row();
+            date.addView(kit.text("التجديد بعد " + bucket.daysToRenewal + " يوم", 12, kit.weak, false),
+                    new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+            date.addView(kit.text(bucket.renewalDate, 12, kit.ink, true));
+            kit.add(box, date);
+        }
+        return box;
     }
 
     /** What the figure means, in words, without claiming a fraction the account does not have. */

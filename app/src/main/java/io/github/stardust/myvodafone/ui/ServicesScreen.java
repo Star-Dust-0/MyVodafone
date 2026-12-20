@@ -96,11 +96,17 @@ public final class ServicesScreen {
         head.addView(kit.text(group.title, 15, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         kit.add(box, head);
         for (UsageBucket bucket : group.buckets) {
+            if (!bucket.applicable()) continue;
             kit.divider(box);
             LinearLayout line = kit.row();
             kit.pad(line, 16, 10, 16, 10);
             LinearLayout texts = kit.column();
-            kit.add(texts, kit.text(bucket.titleAr, 14, kit.ink, true));
+            LinearLayout nameRow = kit.row();
+            nameRow.addView(kit.text(bucket.titleAr, 14, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+            kit.hgap(nameRow, 6);
+            // Named, so a remaining figure here is never read as consumption.
+            nameRow.addView(kit.tag("المتبقي", kit.soft, kit.weak));
+            kit.add(texts, nameRow);
             kit.gap(texts, 3);
             kit.add(texts, kit.text(PlanScreen.figureCaption(bucket), 12, kit.weak, false));
             line.addView(texts, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));

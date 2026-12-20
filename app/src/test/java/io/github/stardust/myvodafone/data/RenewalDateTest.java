@@ -55,4 +55,22 @@ public final class RenewalDateTest {
         assertEquals("", bucket.renewalDate);
         assertEquals(0, bucket.daysToRenewal);
     }
+
+    @Test public void consumptionIsReadFromTheSamePayload() {
+        UsageBucket bucket = accountWith("2027-01-15T00:00:00.000+00:00").primaryBucket();
+        assertEquals("185 فليكس", bucket.usedText());
+        assertEquals(185, bucket.used);
+        assertEquals(3000, bucket.total);
+        assertTrue(bucket.applicable());
+        assertTrue(bucket.usedProgress() > 0.06f && bucket.usedProgress() < 0.07f);
+    }
+
+    @Test public void aSubBundleWithNothingUsedAndNothingLeftIsNotApplicable() {
+        UsageBucket empty = new UsageBucket("OTHERS", "فليكسات إنترنت", "فليكس", 0, 0, 0, "", 0);
+        org.junit.Assert.assertFalse(empty.applicable());
+        UsageBucket consumed = new UsageBucket("OTHERS", "فليكسات إنترنت", "فليكس", 0, 111, 111, "", 0);
+        assertTrue(consumed.applicable());
+        assertEquals("111 فليكس", consumed.usedText());
+        assertEquals(1f, consumed.usedProgress(), 0.001f);
+    }
 }
