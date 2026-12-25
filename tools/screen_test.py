@@ -256,16 +256,26 @@ def alerts(name):
     """The two warnings the app may post, and the shade that shows them.
 
     A release build only says these when the six-hourly read finds them due, which an emulator run
-    cannot wait for; the debug build's trigger asks for them by name.
+    cannot wait for; the debug build's trigger asks for them by name. What the notification service
+    holds is kept as evidence either way, because the shade is drawn by another process and its
+    contents are not always in the app's own hierarchy.
     """
     for what in ('low', 'renewal'):
-        shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', what)
+        result = shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', what)
+        print(f'broadcast {what}: {result.strip()}', flush=True)
         time.sleep(1.2)
+    posted = shell('dumpsys', 'notification', '--noredact')
+    (EVIDENCE / f'{name}-12-alerts.txt').write_text(posted)
+    for line in posted.splitlines():
+        if 'الباقة' in line or 'التجديد' in line:
+            print('posted: ' + line.strip(), flush=True)
     shell('cmd', 'statusbar', 'expand-notifications')
-    time.sleep(1.5)
-    shot(f'{name}-12-alerts', 'الباقة قرّبت تخلص')
+    time.sleep(1.8)
+    (EVIDENCE / f'{name}-12-alerts.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
     shell('cmd', 'statusbar', 'collapse')
     time.sleep(0.8)
+    if 'قرّبت تخلص' not in posted:
+        PROBLEMS.append(f'{name}: the allowance warnings were not posted')
 
 
 def widget(name):
