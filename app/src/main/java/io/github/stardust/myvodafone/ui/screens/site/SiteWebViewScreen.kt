@@ -120,7 +120,12 @@ fun SiteWebViewScreen(
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url ?: return false
                             if ("https" == url.scheme && isSite(url)) return false
-                            runCatching { viewContext.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                            // A web address outside the operator's domain belongs to the phone's browser;
+                            // anything else the page tries (about:, data:, intent:) is ignored rather
+                            // than handed to an app that would open over this screen.
+                            if (url.scheme == "https" || url.scheme == "http") {
+                                runCatching { viewContext.startActivity(Intent(Intent.ACTION_VIEW, url)) }
+                            }
                             return true
                         }
 

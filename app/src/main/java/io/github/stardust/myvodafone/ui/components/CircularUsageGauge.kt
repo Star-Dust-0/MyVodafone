@@ -66,7 +66,8 @@ fun CircularUsageGauge(
     ) {
         Canvas(Modifier.size(diameter.dp)) {
             val stroke = strokeWidth.dp.toPx()
-            val inset = stroke / 2f
+            // Half the stroke plus a hair: a round cap that touches the canvas edge is clipped by it.
+            val inset = stroke / 2f + 1.dp.toPx()
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(
                 color = track,
@@ -91,7 +92,12 @@ fun CircularUsageGauge(
                 style = Stroke(width = stroke, cap = StrokeCap.Round)
             )
         }
-        Box(contentAlignment = Alignment.Center) {
+        // The centre text is given the ring's inner width, so a long figure wraps or ellipsises
+        // instead of running out over the stroke.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size((diameter - strokeWidth * 2 - 12).dp)
+        ) {
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {

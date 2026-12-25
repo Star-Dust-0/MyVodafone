@@ -50,8 +50,8 @@ def tap(label, *, attribute='text', choice=None):
     time.sleep(0.3)
 
 
-def shot(name, expected, pause=0.1):
-    wait_for(expected)
+def shot(name, expected, pause=0.1, attribute='text'):
+    wait_for(expected, attribute=attribute)
     time.sleep(pause)
     focus = shell('dumpsys', 'window')
     assert re.search(r'mCurrentFocus=.*' + re.escape(APP), focus), 'App is not foreground'
@@ -62,7 +62,11 @@ def shot(name, expected, pause=0.1):
 
 
 def tab(label):
-    tap(label, attribute='content-desc')
+    """A bottom-bar item, found by its content description or, failing that, by its label."""
+    try:
+        tap(label, attribute='content-desc')
+    except AssertionError:
+        tap(label)
 
 
 def fill(index, value):
@@ -156,7 +160,8 @@ def theme_walk(name, night):
     tab('الرئيسية')
     tap('موقع ڤودافون')
     time.sleep(12)
-    shot(f'{name}-09-site', 'موقع ڤودافون')
+    # The site screen's own back control, whatever title the page ends up carrying.
+    shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
     tap('رجوع', attribute='content-desc')
     wait_for('الباقة الحالية')
 

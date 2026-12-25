@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stardust.myvodafone.core.format.PhoneNumbers
@@ -240,7 +241,7 @@ private fun AccountCard(account: AccountSnapshot?, line: SavedLine?) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = PhoneNumbers.format(account?.phone ?: line?.phone),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                     color = VfTheme.colors.weak
                 )
             }
@@ -274,7 +275,7 @@ private fun LineRow(
             Spacer(Modifier.height(3.dp))
             Text(
                 PhoneNumbers.format(line.phone),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                 color = VfTheme.colors.weak
             )
         }

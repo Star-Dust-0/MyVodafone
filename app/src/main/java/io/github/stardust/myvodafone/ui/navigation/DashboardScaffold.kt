@@ -1,6 +1,8 @@
 package io.github.stardust.myvodafone.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -46,6 +48,8 @@ fun DashboardScaffold(
     val pagerState = rememberPagerState(pageCount = { Tab.entries.size })
     val scope = rememberCoroutineScope()
     Scaffold(
+        // Edge to edge is on, so the scaffold hands the screens the room the system bars take.
+        contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEachIndexed { index, tab ->

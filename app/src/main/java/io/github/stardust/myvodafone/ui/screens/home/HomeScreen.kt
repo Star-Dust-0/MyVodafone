@@ -1,5 +1,6 @@
 package io.github.stardust.myvodafone.ui.screens.home
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.stardust.myvodafone.core.format.PhoneNumbers
@@ -146,7 +148,7 @@ private fun Header(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = PhoneNumbers.format(account.phone),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         color = VfTheme.colors.weak
                     )
                     Spacer(Modifier.width(8.dp))
@@ -180,13 +182,23 @@ private fun HeroCard(bucket: QuotaBucket, onManagePlan: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularUsageGauge(
                     fraction = bucket.progress(),
+                    diameter = 136,
+                    strokeWidth = 11,
                     contentDescription = bucket.remainingText() + " من " + bucket.totalText()
                 ) {
+                    // The number alone inside the ring; the unit reads next to it, so a long figure
+                    // cannot run out over the stroke.
                     Text(
-                        text = bucket.remainingText(),
-                        style = MaterialTheme.typography.headlineSmall,
+                        text = io.github.stardust.myvodafone.core.format.Numbers.whole(bucket.remaining),
+                        style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = bucket.unitLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VfTheme.colors.weak,
+                        maxLines = 1
                     )
                     GaugePercent(bucket.progress())
                 }
@@ -293,7 +305,7 @@ private fun BalanceCard(account: AccountSnapshot, onCharge: () -> Unit) {
 
 @Composable
 private fun Shortcut(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, onClick: () -> Unit) {
-    VfCard(modifier = modifier) {
+    VfCard(modifier = modifier.clickable(onClick = onClick)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

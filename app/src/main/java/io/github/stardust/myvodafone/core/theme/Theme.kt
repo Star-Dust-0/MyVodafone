@@ -1,5 +1,6 @@
 package io.github.stardust.myvodafone.core.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,9 +10,12 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /** Which appearance the person chose. */
 enum class AppThemeMode { SYSTEM, LIGHT, DARK }
@@ -33,6 +37,13 @@ private val LightScheme = lightColorScheme(
     onPrimaryContainer = VfPalette.LightOnPrimaryContainer,
     secondary = VfPalette.LightOnPrimaryContainer,
     onSecondary = VfPalette.LightOnPrimary,
+    secondaryContainer = VfPalette.LightPrimaryContainer,
+    onSecondaryContainer = VfPalette.LightOnPrimaryContainer,
+    surfaceContainerLowest = VfPalette.LightSurface,
+    surfaceContainerLow = VfPalette.LightSurface,
+    surfaceContainer = VfPalette.LightSurface,
+    surfaceContainerHigh = VfPalette.LightSurfaceVariant,
+    surfaceContainerHighest = VfPalette.LightSurfaceVariant,
     background = VfPalette.LightBackground,
     onBackground = VfPalette.LightOnSurface,
     surface = VfPalette.LightSurface,
@@ -52,6 +63,13 @@ private val DarkScheme = darkColorScheme(
     onPrimaryContainer = VfPalette.DarkOnPrimaryContainer,
     secondary = VfPalette.DarkOnPrimaryContainer,
     onSecondary = VfPalette.DarkBackground,
+    secondaryContainer = VfPalette.DarkPrimaryContainer,
+    onSecondaryContainer = VfPalette.DarkOnPrimaryContainer,
+    surfaceContainerLowest = VfPalette.DarkBackground,
+    surfaceContainerLow = VfPalette.DarkSurface,
+    surfaceContainer = VfPalette.DarkSurface,
+    surfaceContainerHigh = VfPalette.DarkSurfaceVariant,
+    surfaceContainerHighest = VfPalette.DarkSurfaceVariant,
     background = VfPalette.DarkBackground,
     onBackground = VfPalette.DarkOnSurface,
     surface = VfPalette.DarkSurface,
@@ -90,6 +108,17 @@ fun MyVodafoneTheme(
         else -> LightScheme
     }
     val extras = if (dark) DarkExtras else LightExtras
+    // The app can be dark while the phone is in light mode, so the status bar icons follow this theme,
+    // not the system's: dark icons on a dark background is what made the clock disappear.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !dark
+            controller.isAppearanceLightNavigationBars = !dark
+        }
+    }
     CompositionLocalProvider(LocalVfColors provides extras) {
         MaterialTheme(
             colorScheme = scheme,

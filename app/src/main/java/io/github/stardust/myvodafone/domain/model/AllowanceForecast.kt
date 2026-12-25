@@ -20,13 +20,20 @@ object AllowanceForecast {
         val elapsed = (CYCLE_DAYS - bucket.daysToRenewal).coerceAtLeast(1)
         val perDay = bucket.used / elapsed
         if (perDay <= 0.0) return null
+        // A bundle that will outlast its own cycle cannot cover more days than the cycle has left:
+        // "152 days" beside "20 days to renewal" is two answers to the same question.
         return Math.max(0, Math.floor(bucket.remaining / perDay).toInt())
+            .coerceAtMost(bucket.daysToRenewal)
     }
 
     /** The same answer as a sentence, or null when there is nothing worth saying. */
     @JvmStatic
     fun sentence(bucket: QuotaBucket): String? {
         val days = daysLeft(bucket) ?: return null
-        return if (days <= 0) "بمعدلك الحالي الباقة خلصت" else "بمعدلك الحالي تكفيك $days يوم"
+        return when {
+            days <= 0 -> "بمعدلك الحالي الباقة خلصت"
+            days >= bucket.daysToRenewal -> "الباقة تكفيك لحد التجديد"
+            else -> "بمعدلك الحالي تكفيك $days يوم"
+        }
     }
 }
