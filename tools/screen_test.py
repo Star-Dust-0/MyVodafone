@@ -151,7 +151,11 @@ def theme_walk(name, night):
     tap('حسب النظام')
     time.sleep(1.2)
     wait_for('إدارة الحساب')
-    # Signing out asks first, and cancelling leaves everything as it was.
+    # Signing out asks first, and cancelling leaves everything as it was. The row sits at the bottom
+    # of a long page, so the page is scrolled to it first.
+    swipe(412, 1200, 412, 500)
+    swipe(412, 1200, 412, 500)
+    time.sleep(0.6)
     tap('تسجيل الخروج')
     question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
     shot(f'{name}-08-signout', question)
