@@ -223,12 +223,27 @@ def site_page(name, night):
         return 'the operator page left the app for another app'
     # The site screen's own back control, whatever title the page ends up carrying.
     shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
-    tap('رجوع', attribute='content-desc')
+    close_site()
     # Back on the dashboard the list keeps the offset it was scrolled to, so it is brought back to
     # the top before its header is checked.
     scroll_to_top()
     wait_for('الباقة الحالية')
     return None
+
+
+def close_site():
+    """Leaves the site screen.
+
+    Its own back control walks the page's history first and closes the screen only when there is
+    nothing left to go back to, so it is used until it is gone.
+    """
+    for _ in range(5):
+        nodes = [n for n in tree().iter('node') if n.get('content-desc') == 'رجوع']
+        if not nodes:
+            return
+        x1, y1, x2, y2 = map(int, re.findall(r'\d+', nodes[-1].get('bounds')))
+        shell('input', 'tap', (x1 + x2) // 2, (y1 + y2) // 2)
+        time.sleep(0.9)
 
 
 def capture_plan_variant(name, variant):
