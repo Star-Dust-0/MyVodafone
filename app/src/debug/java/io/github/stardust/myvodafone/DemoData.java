@@ -41,7 +41,7 @@ public final class DemoData {
             + "{\"amount\":2048,\"units\":\"MB\",\"validFor\":{\"endDateTime\":\"2027-02-01T00:00:00.000+00:00\"}}}],"
             + "\"bucketCounter\":[{\"value\":{\"amount\":1024}}]}]},"
             + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
-            + "{\"amount\":0.0,\"units\":\"LE\"}}]}]"
+            + "{\"amount\":0.0,\"units\":\"LE\"}}]}]}"
             + "]";
     private static final String PLAN = "{\"PlanName\":\"Flex 70\",\"PlanMinutes\":3000}";
     private static final String PLAN_DATA_SIM = "{\"PlanName\":\"Data SIM 20\",\"PlanMinutes\":0}";
