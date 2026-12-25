@@ -21,11 +21,13 @@ class DemoTriggers : BroadcastReceiver() {
         val notifier = AllowanceNotifier(context)
         when (intent?.getStringExtra("what")) {
             "sync" -> UsageSyncWorker.refreshNow(context)
-            "widget" -> AppWidgetManager.getInstance(context).requestPinAppWidget(
-                ComponentName(context, AllowanceWidgetReceiver::class.java),
-                null,
-                null
-            )
+            "widget" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                AppWidgetManager.getInstance(context).requestPinAppWidget(
+                    ComponentName(context, AllowanceWidgetReceiver::class.java),
+                    null,
+                    null
+                )
+            }
             "low" -> notifier.post(
                 AllowanceAlerts.Alert(
                     kind = AllowanceAlerts.Kind.LOW_ALLOWANCE,
