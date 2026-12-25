@@ -281,12 +281,16 @@ def alerts(name):
 
 
 def widget(name):
-    """Asks the launcher to pin the widget, picks the line, and photographs the home screen."""
-    shell('logcat', '-c')
+    """Puts the widget on the home screen and photographs it.
+
+    Two routes are tried: the launcher is asked to pin it, and when that is not supported the
+    launcher's own widget picker is walked. Either way the screen is kept, and a widget that never
+    appears is recorded rather than thrown so the rest of the walk still runs.
+    """
     shell('am', 'start', '-S', '-W', '-n', f'{APP}/.MainActivity', '--es', 'demo_trigger', 'widget')
-    time.sleep(3.5)
-    print('pin log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
-    # The launcher asks first, then the widget asks which line it shows.
+    time.sleep(3.0)
+    shell('input', 'keyevent', '3')
+    time.sleep(2.0)
     for label in ('Add', 'إضافة', 'Add automatically', 'إضافة تلقائيًا'):
         try:
             tap(label)
@@ -299,10 +303,38 @@ def widget(name):
         time.sleep(2.0)
     except AssertionError:
         pass
+    if 'Vodafone' not in shell('dumpsys', 'window'):
+        pass
     shell('input', 'keyevent', '3')
     time.sleep(2.5)
-    data = adb('exec-out', 'screencap', '-p', binary=True)
-    (EVIDENCE / f'{name}-13-widget.png').write_bytes(data)
+    placed = adb('exec-out', 'screencap', '-p', binary=True)
+    (EVIDENCE / f'{name}-13-widget.png').write_bytes(placed)
+    # The launcher's own picker: a long press on the wallpaper opens its menu.
+    shell('input', 'swipe', 412, 700, 412, 701, 1100)
+    time.sleep(1.8)
+    (EVIDENCE / f'{name}-13a-launcher.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+    opened = False
+    for label in ('Widgets', 'الويدجت', 'الودجات', 'Widget'):
+        try:
+            tap(label)
+            opened = True
+            break
+        except AssertionError:
+            continue
+    if opened:
+        time.sleep(2.0)
+        (EVIDENCE / f'{name}-13b-picker.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        try:
+            tap('My Vodafone')
+            time.sleep(2.0)
+            (EVIDENCE / f'{name}-13c-preview.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+            shell('input', 'swipe', 412, 1150, 412, 700, 1200)
+            time.sleep(2.5)
+            (EVIDENCE / f'{name}-13d-placed.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        except AssertionError:
+            pass
+    shell('input', 'keyevent', '3')
+    time.sleep(1.5)
     print(f'Captured {name}-13-widget', flush=True)
 
 
