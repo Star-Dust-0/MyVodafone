@@ -27,9 +27,9 @@ import java.util.Locale
 /**
  * What the line spent on each of the last days, drawn as bars.
  *
- * <p>The bars run right to left with the newest on the right edge, because the page reads right to
- * left and a chart that runs the other way makes yesterday look like the oldest day. Each bar keeps
- * its day underneath, so a gap in the history is a gap and not a made-up figure.
+ * <p>The bars run right to left: the oldest day of the week is at the right edge and the newest at
+ * the left, which is the direction the rest of the page is read in. Each bar keeps its day
+ * underneath, so a gap in the history is a gap and not a made-up figure.
  */
 @Composable
 fun UsageChart(
@@ -47,8 +47,9 @@ fun UsageChart(
             val slot = (size.width - gap * (points.size - 1)) / points.size
             val barWidth = slot * 0.56f
             for ((index, point) in points.withIndex()) {
-                // Newest on the right edge: the first point sits at the far right.
-                val fromRight = points.size - 1 - index
+                // The page reads right to left, so the oldest day sits at the right edge and the
+                // newest at the left, which is the way a week is read here.
+                val fromRight = index
                 val left = size.width - (fromRight + 1) * slot - fromRight * gap + (slot - barWidth) / 2f
                 val height = (point.amount / peak).toFloat().coerceIn(0.02f, 1f) * size.height
                 drawRoundRect(
@@ -66,10 +67,10 @@ fun UsageChart(
             }
         }
         Spacer(Modifier.height(6.dp))
-        // The row lays its children out right to left, and the bars put the newest day on the right
-        // edge, so the days are given newest first for the labels to sit under their own bars.
+        // The row lays its children out right to left, and the bars put the oldest day on the right
+        // edge, so the days are given oldest first for the labels to sit under their own bars.
         Row(modifier = Modifier.fillMaxWidth()) {
-            for (point in points.reversed()) {
+            for (point in points) {
                 Text(
                     text = dayLabel(point.dateIso),
                     modifier = Modifier.weight(1f),

@@ -63,6 +63,17 @@ class UsageStatsTest {
     }
 
     @Test
+    fun `a week of bars needs the day before the window`() {
+        // Eight days of readings: seven of them can be measured against the day before, so the
+        // seven-day chart really carries seven bars.
+        val rows = (14..21).map { day -> row("2026-12-" + day, day * 10.0) }
+        val points = UsageStats.daily(rows, today = "2026-12-21")
+        assertEquals(7, points.size)
+        assertEquals("2026-12-15", points.first().dateIso)
+        assertEquals("2026-12-21", points.last().dateIso)
+    }
+
+    @Test
     fun `nothing recorded means no average and no bars`() {
         assertNull(UsageStats.average(UsageStats.daily(emptyList(), today = "2026-12-25")))
         assertEquals(emptyList<DailyUsage>(), UsageStats.daily(emptyList(), today = "2026-12-25"))

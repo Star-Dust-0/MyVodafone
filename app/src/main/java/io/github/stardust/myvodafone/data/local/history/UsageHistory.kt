@@ -147,9 +147,16 @@ class UsageHistoryRepository(
         database.history().prune(UsageStats.dayWindow(today, 30).first())
     }
 
+    /**
+     * One figure per day for the last [days] days.
+     *
+     * <p>The day before the window is read as well: a day's consumption is the difference from the
+     * day before it, so without that reading the first day of the window would have nothing to be
+     * measured against and the chart would show six bars under a seven-day heading.
+     */
     suspend fun daily(lineId: String, bucketType: String, days: Int = 7): List<DailyUsage> {
         val today = UsageStats.dayOf(now())
-        val rows = database.history().since(lineId, bucketType, UsageStats.dayWindow(today, days).first())
+        val rows = database.history().since(lineId, bucketType, UsageStats.dayWindow(today, days + 1).first())
         return UsageStats.daily(rows, today, days)
     }
 
@@ -160,7 +167,7 @@ class UsageHistoryRepository(
     suspend fun seedDemoWeek(lineId: String, bucket: io.github.stardust.myvodafone.domain.model.QuotaBucket) {
         val at = now()
         val today = UsageStats.dayOf(at)
-        val days = UsageStats.dayWindow(today, 7)
+        val days = UsageStats.dayWindow(today, 8)
         var used = 0.0
         val rows = ArrayList<UsageSnapshotRow>()
         for ((index, day) in days.withIndex()) {
