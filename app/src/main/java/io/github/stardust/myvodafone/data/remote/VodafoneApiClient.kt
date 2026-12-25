@@ -249,30 +249,34 @@ class VodafoneApiClient @JvmOverloads constructor(
         }
         val number = msisdn
 
-        // The edge insists on a specific header set for these calls; try the closest-to-the-page shape
-        // first and step through the remaining ordinary variants, recording each answer.
-        val usage = fetchUsage(credentials.accessToken, number, credentials.phone, diagnostics)
-        when {
-            usage == null -> return Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
-            usage.code == 0 -> return Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
-            usage.code == 401 -> return Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
-            usage.code >= 500 -> return Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
-            usage.code >= 400 -> return Outcome(error = LoginError.SITE, diagnostics = diagnostics)
-        }
+        // The plan record does not depend on the usage report, so it is asked for at the same time: the
+        // reading waits for both instead of paying for two round trips one after the other.
+        return coroutineScope {
+            val plan = if (serviceClass != null) {
+                async { fetchPlan(credentials.accessToken, serviceClass, diagnostics) }
+            } else {
+                null
+            }
 
-        // The plan record and the usage report do not depend on each other, so they are fetched at the
-        // same time and the reading waits for both.
-        val planBody = coroutineScope {
-            val plan = async { fetchPlan(credentials.accessToken, serviceClass, diagnostics) }
-            plan.await()
-        }
+            // The edge insists on a specific header set for these calls; try the closest-to-the-page
+            // shape first and step through the remaining ordinary variants, recording each answer.
+            val usage = fetchUsage(credentials.accessToken, number, credentials.phone, diagnostics)
+            when {
+                usage == null -> return@coroutineScope Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+                usage.code == 0 -> return@coroutineScope Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+                usage.code == 401 -> return@coroutineScope Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
+                usage.code >= 500 -> return@coroutineScope Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
+                usage.code >= 400 -> return@coroutineScope Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+            }
 
-        val account = DashboardParser.parse(usage.body, planBody, credentials.phone, number, ratePlan)
-        if (account == null) {
-            diagnostics.addNote("figures", "the usage report did not contain the expected entries")
-            return Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+            val planBody = plan?.await() ?: ""
+            val account = DashboardParser.parse(usage.body, planBody, credentials.phone, number, ratePlan)
+            if (account == null) {
+                diagnostics.addNote("figures", "the usage report did not contain the expected entries")
+                return@coroutineScope Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+            }
+            Outcome(account = account, credentials = credentials, diagnostics = diagnostics)
         }
-        return Outcome(account = account, credentials = credentials, diagnostics = diagnostics)
     }
 
     /** Steps through the ordinary header shapes until the edge answers the usage report. */
