@@ -81,6 +81,27 @@ def swipe(x1, y1, x2, y2, duration=370):
     time.sleep(0.4)
 
 
+def scroll_to_top(rounds=2):
+    """Drags the page back to its first row; a tab switch keeps the previous scroll offset."""
+    for _ in range(rounds):
+        swipe(412, 620, 412, 1320)
+
+
+def reveal(label, rounds=4, top=140, bottom=1370):
+    """Scrolls a list until the row is fully on screen, clear of the status and bottom bars.
+
+    A row can be in the hierarchy while sitting under the bottom bar, where a tap on it lands on the
+    navigation bar instead, so its position is checked before it is tapped.
+    """
+    for _ in range(rounds):
+        nodes = [n for n in tree().iter('node') if n.get('text') == label]
+        if nodes:
+            x1, y1, x2, y2 = map(int, re.findall(r'\d+', nodes[-1].get('bounds')))
+            if y1 >= top and y2 <= bottom:
+                return
+        swipe(412, 1150, 412, 700)
+
+
 def back():
     shell('input', 'keyevent', 'KEYCODE_BACK')
     time.sleep(0.35)
@@ -153,21 +174,28 @@ def theme_walk(name, night):
     wait_for('إدارة الحساب')
     # Signing out asks first, and cancelling leaves everything as it was. The row sits at the bottom
     # of a long page, so the page is scrolled to it first.
-    swipe(412, 1200, 412, 500)
-    swipe(412, 1200, 412, 500)
-    time.sleep(0.6)
+    reveal('تسجيل الخروج')
     tap('تسجيل الخروج')
     question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
     shot(f'{name}-08-signout', question)
     tap('إلغاء')
+    # A cancelled dialog leaves the list where it was, so the page is brought back to the top before
+    # its header is checked.
+    scroll_to_top()
     wait_for('إدارة الحساب')
-    # The operator's own page opens inside the app, and back returns to it.
+    # The operator's own page opens inside the app, and back returns to it. The shortcut tile is in
+    # the second row of the home page, below the fold, so the page is scrolled to it first.
     tab('الرئيسية')
+    scroll_to_top()
+    reveal('موقع ڤودافون')
     tap('موقع ڤودافون')
     time.sleep(12)
     # The site screen's own back control, whatever title the page ends up carrying.
     shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
     tap('رجوع', attribute='content-desc')
+    # Back on the dashboard the list keeps the offset it was scrolled to, so it is brought back to
+    # the top before its header is checked.
+    scroll_to_top()
     wait_for('الباقة الحالية')
 
 
@@ -180,6 +208,7 @@ def capture_plan_variant(name, variant):
 
 
 def exercise_gestures():
+    """The tab pager, and the platform back gesture on a screen that has somewhere to go back to."""
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     tab('الباقة')
     wait_for('نظام الحساب')
@@ -190,11 +219,18 @@ def exercise_gestures():
     assert 'نظام الحساب' not in labels, 'the swipe did not leave the plan page'
     swipe(220, 620, 630, 620)
     time.sleep(0.8)
-    tab('الرئيسية')
-    wait_for('الباقة الحالية')
-    # Gestural navigation is enabled, so an edge swipe invokes the platform back callback.
+    tab('الباقة')
+    wait_for('نظام الحساب')
+    # Gestural navigation is enabled, so an edge swipe invokes the platform back callback. It is done
+    # on a screen that has somewhere to go back to: on the dashboard itself it would leave the app.
+    tab('المزيد')
+    tap('إضافة خط جديد')
+    wait_for('تسجيل الدخول')
     swipe(822, 755, 425, 760)
     time.sleep(0.8)
+    wait_for('إدارة الحساب')
+    tab('الرئيسية')
+    wait_for('الباقة الحالية')
     (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
 
 
