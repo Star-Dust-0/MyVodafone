@@ -14,8 +14,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import io.github.stardust.myvodafone.core.security.MultiSessionStore
 import io.github.stardust.myvodafone.data.Credentials
-import io.github.stardust.myvodafone.data.LoginError
-import io.github.stardust.myvodafone.data.VodafoneClient
+import io.github.stardust.myvodafone.data.parser.DashboardParser
 import io.github.stardust.myvodafone.domain.model.AccountSnapshot
 import org.json.JSONObject
 import java.net.URLDecoder
@@ -219,7 +218,7 @@ class VodafoneWebFallback(
     private fun deliver(usage: String, msisdn: String?) {
         activity.runOnUiThread {
             if (delivered) return@runOnUiThread
-            val account = VodafoneClient.accountFrom(usage, planBody, typedPhone, msisdn)
+            val account = DashboardParser.parse(usage, planBody, typedPhone, msisdn, null)
             if (account == null) {
                 listener.onProblem("الصفحة فتحت بس شكل بيانات الحساب اتغيّر ومش قادرين نقراه.")
                 return@runOnUiThread

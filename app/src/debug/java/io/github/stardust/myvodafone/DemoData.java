@@ -1,7 +1,7 @@
 package io.github.stardust.myvodafone;
 
 import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
-import io.github.stardust.myvodafone.data.VodafoneClient;
+import io.github.stardust.myvodafone.data.parser.DashboardParser;
 
 /**
  * Debug-only fixtures: lets the screens be exercised on an emulator without a real account.
@@ -67,9 +67,9 @@ public final class DemoData {
 
     public static AccountSnapshot account() {
         if ("data_sim".equals(variant)) {
-            return VodafoneClient.accountFrom(USAGE_DATA_SIM, PLAN_DATA_SIM, "01098765432", "201098765432");
+            return DashboardParser.parse(USAGE_DATA_SIM, PLAN_DATA_SIM, "01098765432", "201098765432", null);
         }
         String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
-        return VodafoneClient.accountFrom(usage, PLAN, "01012345678", "201012345678");
+        return DashboardParser.parse(usage, PLAN, "01012345678", "201012345678", null);
     }
 }

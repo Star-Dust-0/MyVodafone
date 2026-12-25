@@ -1,0 +1,222 @@
+package io.github.stardust.myvodafone.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.stardust.myvodafone.core.security.MultiSessionStore
+import io.github.stardust.myvodafone.DemoData
+import io.github.stardust.myvodafone.data.Credentials
+import io.github.stardust.myvodafone.data.LoginError
+import io.github.stardust.myvodafone.data.local.AccountCache
+import io.github.stardust.myvodafone.data.remote.VodafoneApiClient
+import io.github.stardust.myvodafone.data.repository.AccountRepository
+import io.github.stardust.myvodafone.data.settings.SettingsRepository
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot
+import io.github.stardust.myvodafone.domain.model.LineType
+import io.github.stardust.myvodafone.domain.model.SavedLine
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Everything the screens read, in one place.
+ *
+ * <p>One reading at a time, from one line at a time, held as state the screens observe. The cache
+ * fills the screens on launch so there is never an empty page where figures used to be, and a
+ * refresh replaces them in place.
+ */
+class DashboardViewModel(application: Application) : AndroidViewModel(application) {
+
+    data class UiState(
+        val account: AccountSnapshot? = null,
+        val lines: List<SavedLine> = emptyList(),
+        val activeLineId: String? = null,
+        val busy: Boolean = false,
+        val firstLoad: Boolean = true,
+        val failure: LoginError? = null,
+        val diagnostics: String = "",
+        val showDiagnostics: Boolean = false
+    ) {
+        val signedIn: Boolean get() = account != null || lines.isNotEmpty()
+        val lineLabel: String get() = lines.firstOrNull { it.id == activeLineId }?.label ?: "خطي"
+    }
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val settings: SettingsRepository = SettingsRepository.forContext(application)
+    private val store: MultiSessionStore = MultiSessionStore.forContext(application)
+    private val cache: AccountCache = AccountCache.forContext(application)
+    private val api = VodafoneApiClient()
+    private val repository = AccountRepository(api, viewModelScope)
+
+    val preferences: SettingsRepository get() = settings
+
+    init {
+        // v1.0.4 kept one session in its own file; carry it over before anything reads the store.
+        store.migrateFromV1IfNeeded(
+            legacy = { MultiSessionStore.legacyPayload(application) },
+            forget = { MultiSessionStore.forgetLegacy(application) }
+        )
+        if (DemoData.enabled()) {
+            // Debug builds only: the screens are exercised on an emulator without a real line.
+            _state.value = UiState(account = DemoData.account(), firstLoad = false)
+        } else {
+            val snapshot = store.load()
+            val cached = cache.load()
+            _state.value = _state.value.copy(
+                account = cached,
+                lines = snapshot.lines,
+                activeLineId = snapshot.activeLineId,
+                firstLoad = cached == null
+            )
+            if (snapshot.lines.isNotEmpty()) refresh()
+        }
+    }
+
+    /** Signs in with the number and password the person typed, and keeps the line under its label. */
+    fun signIn(phone: String, password: String, label: String) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true, failure = null)
+        viewModelScope.launch {
+            val outcome = repository.signIn(phone, password).await()
+            val account = outcome.account
+            if (account == null) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    failure = outcome.error ?: LoginError.SITE,
+                    diagnostics = outcome.diagnostics.render()
+                )
+                return@launch
+            }
+            val credentials = outcome.credentials
+            if (credentials != null && settings.remember) {
+                val line = SavedLine(
+                    id = credentials.phone,
+                    label = label.ifBlank { "خطي" },
+                    phone = credentials.phone,
+                    accessToken = credentials.accessToken,
+                    refreshToken = credentials.refreshToken,
+                    expiresAt = credentials.expiresAt,
+                    lineType = account.lineType,
+                    addedAt = System.currentTimeMillis()
+                )
+                val snapshot = store.saveLine(line)
+                _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+            }
+            cache.save(account)
+            _state.value = _state.value.copy(
+                account = account,
+                busy = false,
+                firstLoad = false,
+                failure = null,
+                diagnostics = ""
+            )
+        }
+    }
+
+    /** Reads the figures again with the line on screen. */
+    fun refresh() {
+        val line = activeLine() ?: return
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true)
+        viewModelScope.launch {
+            val outcome = repository.refresh(credentialsOf(line)).await()
+            val account = outcome.account
+            if (account == null) {
+                _state.value = _state.value.copy(
+                    busy = false,
+                    firstLoad = false,
+                    failure = outcome.error,
+                    diagnostics = outcome.diagnostics.render()
+                )
+                return@launch
+            }
+            val renewed = outcome.credentials
+            if (renewed != null) {
+                val snapshot = store.saveLine(
+                    line.copy(
+                        accessToken = renewed.accessToken,
+                        refreshToken = renewed.refreshToken ?: line.refreshToken,
+                        expiresAt = renewed.expiresAt,
+                        lineType = account.lineType
+                    )
+                )
+                _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+            }
+            cache.save(account)
+            _state.value = _state.value.copy(
+                account = account,
+                busy = false,
+                firstLoad = false,
+                failure = null
+            )
+        }
+    }
+
+    /** Switches which line the screens read. */
+    fun selectLine(id: String) {
+        val snapshot = store.setActive(id)
+        _state.value = _state.value.copy(
+            lines = snapshot.lines,
+            activeLineId = snapshot.activeLineId,
+            account = null,
+            firstLoad = true
+        )
+        cache.clear()
+        refresh()
+    }
+
+    fun removeLine(id: String) {
+        val snapshot = store.remove(id)
+        _state.value = _state.value.copy(
+            lines = snapshot.lines,
+            activeLineId = snapshot.activeLineId,
+            account = if (snapshot.lines.isEmpty()) null else _state.value.account
+        )
+        if (snapshot.lines.isEmpty()) cache.clear()
+    }
+
+    /** Forgets the session on this phone, for a sign-out. */
+    fun signOut() {
+        store.clear()
+        cache.clear()
+        api.forgetSession()
+        _state.value = UiState(lines = emptyList(), firstLoad = false)
+    }
+
+    /** Shows a reading the WebView captured, without asking the services again. */
+    fun adoptReading(account: AccountSnapshot) {
+        cache.save(account)
+        _state.value = _state.value.copy(account = account, busy = false, firstLoad = false, failure = null)
+    }
+
+    fun toggleDiagnostics() {
+        _state.value = _state.value.copy(showDiagnostics = !_state.value.showDiagnostics)
+    }
+
+    /** Keeps a session the WebView captured, so a refresh after the page sign-in works. */
+    fun adoptSession(credentials: Credentials, label: String) {
+        val line = SavedLine(
+            id = credentials.phone,
+            label = label.ifBlank { "خطي" },
+            phone = credentials.phone,
+            accessToken = credentials.accessToken,
+            refreshToken = credentials.refreshToken,
+            expiresAt = credentials.expiresAt,
+            lineType = LineType.FLEX,
+            addedAt = System.currentTimeMillis()
+        )
+        val snapshot = store.saveLine(line)
+        _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+    }
+
+    private fun activeLine(): SavedLine? {
+        val current = _state.value
+        return current.lines.firstOrNull { it.id == current.activeLineId } ?: current.lines.firstOrNull()
+    }
+
+    private fun credentialsOf(line: SavedLine) =
+        Credentials(line.phone, line.accessToken, line.refreshToken, line.expiresAt)
+}
