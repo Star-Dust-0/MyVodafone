@@ -262,7 +262,7 @@ def alerts(name):
     """
     shell('logcat', '-c')
     for what in ('low', 'renewal'):
-        result = shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', what)
+        result = shell('am', 'broadcast', '-n', f'{APP}/.DemoTriggers', '--es', 'what', what)
         print(f'broadcast {what}: {result.strip()}', flush=True)
         time.sleep(1.2)
     print('trigger log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
@@ -283,7 +283,7 @@ def alerts(name):
 def widget(name):
     """Asks the launcher to pin the widget, picks the line, and photographs the home screen."""
     shell('logcat', '-c')
-    shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', 'widget')
+    shell('am', 'broadcast', '-n', f'{APP}/.DemoTriggers', '--es', 'what', 'widget')
     time.sleep(3.5)
     print('pin log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
     # The launcher asks first, then the widget asks which line it shows.
@@ -330,9 +330,13 @@ def exercise_gestures():
     tab('الباقة')
     wait_for('باقاتك النشطة')
     swipe(630, 620, 220, 620)
-    time.sleep(0.8)
-    moved = tree()
-    labels = {node.get('text') for node in moved.iter('node')}
+    deadline = time.monotonic() + 8
+    labels = {'باقاتك النشطة'}
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        labels = {node.get('text') for node in tree().iter('node')}
+        if 'باقاتك النشطة' not in labels:
+            break
     assert 'باقاتك النشطة' not in labels, 'the swipe did not leave the plan page'
     swipe(220, 620, 630, 620)
     time.sleep(0.8)
