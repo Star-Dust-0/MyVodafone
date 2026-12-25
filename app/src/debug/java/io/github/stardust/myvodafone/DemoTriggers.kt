@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import io.github.stardust.myvodafone.domain.model.AllowanceAlerts
 import io.github.stardust.myvodafone.notifications.AllowanceNotifier
 import io.github.stardust.myvodafone.widget.AllowanceWidgetReceiver
@@ -19,14 +20,19 @@ import io.github.stardust.myvodafone.work.UsageSyncWorker
 class DemoTriggers : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val notifier = AllowanceNotifier(context)
-        when (intent?.getStringExtra("what")) {
+        val what = intent?.getStringExtra("what")
+        Log.i(TAG, "trigger=" + what + " allowed=" + notifier.allowed())
+        when (what) {
             "sync" -> UsageSyncWorker.refreshNow(context)
             "widget" -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                AppWidgetManager.getInstance(context).requestPinAppWidget(
+                val manager = AppWidgetManager.getInstance(context)
+                val supported = manager.isRequestPinAppWidgetSupported
+                val asked = manager.requestPinAppWidget(
                     ComponentName(context, AllowanceWidgetReceiver::class.java),
                     null,
                     null
                 )
+                Log.i(TAG, "pin supported=" + supported + " asked=" + asked)
             }
             "low" -> notifier.post(
                 AllowanceAlerts.Alert(
@@ -49,5 +55,9 @@ class DemoTriggers : BroadcastReceiver() {
                 )
             )
         }
+    }
+
+    private companion object {
+        const val TAG = "DemoTriggers"
     }
 }

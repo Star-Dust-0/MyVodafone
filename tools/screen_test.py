@@ -260,10 +260,12 @@ def alerts(name):
     holds is kept as evidence either way, because the shade is drawn by another process and its
     contents are not always in the app's own hierarchy.
     """
+    shell('logcat', '-c')
     for what in ('low', 'renewal'):
         result = shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', what)
         print(f'broadcast {what}: {result.strip()}', flush=True)
         time.sleep(1.2)
+    print('trigger log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
     posted = shell('dumpsys', 'notification', '--noredact')
     (EVIDENCE / f'{name}-12-alerts.txt').write_text(posted)
     for line in posted.splitlines():
@@ -280,8 +282,10 @@ def alerts(name):
 
 def widget(name):
     """Asks the launcher to pin the widget, picks the line, and photographs the home screen."""
+    shell('logcat', '-c')
     shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', 'widget')
     time.sleep(3.5)
+    print('pin log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
     # The launcher asks first, then the widget asks which line it shows.
     for label in ('Add', 'إضافة', 'Add automatically', 'إضافة تلقائيًا'):
         try:
@@ -411,6 +415,9 @@ def main():
     adb('logcat', '-c')
     adb('install', '-r', APK)
     shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
+    # Android 13+ keeps a separate app-op behind the permission; both are set so a notification the
+    # app posts is not dropped before the shade sees it.
+    shell('cmd', 'appops', 'set', APP, 'POST_NOTIFICATION', 'allow')
     shell('input', 'keyevent', '3')
     time.sleep(5)
     dismiss_system_dialogs()
