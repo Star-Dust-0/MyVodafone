@@ -2,6 +2,9 @@ package io.github.stardust.myvodafone.data;
 
 import android.util.Base64;
 
+import io.github.stardust.myvodafone.data.parser.DashboardParser;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
+
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -114,19 +117,19 @@ public final class VodafoneClient {
     }
 
     public static final class Result {
-        public final Account account;
+        public final AccountSnapshot account;
         public final LoginError error;
         public final Credentials credentials;
         public final Diagnostics diagnostics;
 
-        private Result(Account account, LoginError error, Credentials credentials, Diagnostics diagnostics) {
+        private Result(AccountSnapshot account, LoginError error, Credentials credentials, Diagnostics diagnostics) {
             this.account = account;
             this.error = error;
             this.credentials = credentials;
             this.diagnostics = diagnostics;
         }
 
-        static Result ok(Account account, Credentials credentials, Diagnostics diagnostics) {
+        static Result ok(AccountSnapshot account, Credentials credentials, Diagnostics diagnostics) {
             return new Result(account, null, credentials, diagnostics);
         }
 
@@ -170,7 +173,7 @@ public final class VodafoneClient {
             Pattern.CASE_INSENSITIVE);
 
     /** Parses a dashboard the WebView fallback captured, so both routes read figures the same way. */
-    public static Account accountFrom(String usageJson, String planJson, String phone, String msisdn) {
+    public static AccountSnapshot accountFrom(String usageJson, String planJson, String phone, String msisdn) {
         return DashboardParser.parse(usageJson, planJson, phone, msisdn, null);
     }
 
@@ -365,7 +368,7 @@ public final class VodafoneClient {
             }
         }
 
-        Account account = DashboardParser.parse(usage.body, planBody, credentials.phone, msisdn, ratePlan);
+        AccountSnapshot account = DashboardParser.parse(usage.body, planBody, credentials.phone, msisdn, ratePlan);
         if (account == null) {
             diag.addNote("figures", "the usage report did not contain the expected entries");
             return Result.fail(LoginError.SITE, diag);

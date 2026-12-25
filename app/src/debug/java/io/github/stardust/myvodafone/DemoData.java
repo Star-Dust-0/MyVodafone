@@ -1,6 +1,6 @@
 package io.github.stardust.myvodafone;
 
-import io.github.stardust.myvodafone.data.Account;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
 import io.github.stardust.myvodafone.data.VodafoneClient;
 
 /**
@@ -48,7 +48,7 @@ public final class DemoData {
         return true;
     }
 
-    public static Account account() {
+    public static AccountSnapshot account() {
         String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
         return VodafoneClient.accountFrom(usage, PLAN, "01012345678", "201012345678");
     }

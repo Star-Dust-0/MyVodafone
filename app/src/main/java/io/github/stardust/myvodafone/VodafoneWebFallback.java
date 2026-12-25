@@ -13,7 +13,7 @@ import android.webkit.WebViewClient;
 
 import java.net.URLDecoder;
 
-import io.github.stardust.myvodafone.data.Account;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
 import io.github.stardust.myvodafone.data.VodafoneClient;
 
 /**
@@ -26,7 +26,7 @@ import io.github.stardust.myvodafone.data.VodafoneClient;
  */
 final class VodafoneWebFallback {
     interface Listener {
-        void onAccount(Account account);
+        void onAccount(AccountSnapshot account);
 
         void onProblem(String message);
     }
@@ -141,7 +141,7 @@ final class VodafoneWebFallback {
     private void deliver(final String usage, final String msisdn) {
         activity.runOnUiThread(() -> {
             if (delivered) return;
-            Account account = VodafoneClient.accountFrom(usage, planBody, typedPhone, msisdn);
+            AccountSnapshot account = VodafoneClient.accountFrom(usage, planBody, typedPhone, msisdn);
             if (account == null) {
                 listener.onProblem("الصفحة فتحت بس شكل بيانات الحساب اتغيّر ومش قادرين نقراه.");
                 return;

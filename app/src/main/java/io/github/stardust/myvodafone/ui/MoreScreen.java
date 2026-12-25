@@ -6,12 +6,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import io.github.stardust.myvodafone.LineIcon;
-import io.github.stardust.myvodafone.data.Account;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
 
 /** The more tab: account management, the app's own settings, and signing out. */
 public final class MoreScreen {
     public interface Host {
-        Account account();
+        AccountSnapshot account();
 
         void onRefresh();
 
@@ -42,7 +42,7 @@ public final class MoreScreen {
     }
 
     public void build(LinearLayout content) {
-        Account shown = host.account();
+        AccountSnapshot shown = host.account();
         LinearLayout accountCard = kit.row();
         kit.card(accountCard);
         kit.pad(accountCard, 16, 13, 16, 13);
@@ -50,15 +50,15 @@ public final class MoreScreen {
         accountCard.addView(kit.iconBubble("user", kit.soft, kit.weak, 46, 24));
         kit.hgap(accountCard, 12);
         LinearLayout names = kit.column();
-        kit.add(names, kit.text(shown.name == null || shown.name.isEmpty() ? "حسابي" : shown.name,
+        kit.add(names, kit.text(shown.getName() == null || shown.getName().isEmpty() ? "حسابي" : shown.getName(),
                 16, kit.ink, true));
         kit.gap(names, 4);
-        TextView number = kit.text(shown.phone, 13, kit.weak, false);
+        TextView number = kit.text(shown.getPhone(), 13, kit.weak, false);
         number.setTextDirection(View.TEXT_DIRECTION_LTR);
         kit.add(names, number);
         accountCard.addView(names, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         kit.hgap(accountCard, 6);
-        accountCard.addView(kit.tag(shown.planName, kit.accentWash, kit.accentInk));
+        accountCard.addView(kit.tag(shown.getPlanName(), kit.accentWash, kit.accentInk));
         kit.add(content, accountCard);
 
         kit.section(content, "إدارة الحساب");

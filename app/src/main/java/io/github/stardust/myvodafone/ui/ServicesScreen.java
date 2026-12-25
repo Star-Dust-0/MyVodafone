@@ -3,10 +3,11 @@ package io.github.stardust.myvodafone.ui;
 import android.app.Activity;
 import android.widget.LinearLayout;
 
-import io.github.stardust.myvodafone.data.Account;
-import io.github.stardust.myvodafone.data.ServiceGroup;
-import io.github.stardust.myvodafone.data.ServiceGroups;
-import io.github.stardust.myvodafone.data.UsageBucket;
+import io.github.stardust.myvodafone.data.parser.ServiceGrouper;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
+import io.github.stardust.myvodafone.domain.model.ConsumptionCounter;
+import io.github.stardust.myvodafone.domain.model.QuotaBucket;
+import io.github.stardust.myvodafone.domain.model.ServiceGroup;
 
 /**
  * The services tab: the line's own services with their allowances, the products the site lists that
@@ -18,7 +19,7 @@ import io.github.stardust.myvodafone.data.UsageBucket;
  */
 public final class ServicesScreen {
     public interface Host {
-        Account account();
+        AccountSnapshot account();
 
         /** Opens one page of the operator's own site, for the options the app does not run itself. */
         void onOpenSitePage(String path, String title);
@@ -36,37 +37,25 @@ public final class ServicesScreen {
     }
 
     public void build(LinearLayout content) {
-        Account shown = host.account();
+        AccountSnapshot shown = host.account();
         kit.section(content, "خدمات خطك");
-        if (shown.buckets.isEmpty()) {
+        if (shown.getQuotaBuckets().isEmpty() && shown.getCounters().isEmpty()) {
             kit.add(content, kit.empty("مفيش خدمات مسجّلة على الخط ده",
                     "الموقع مردّش بأي باقة أو رصيد للخط ده لحد دلوقتي.", "bars"));
         } else {
-            for (ServiceGroup group : ServiceGroups.carried(shown)) {
+            for (ServiceGroup group : ServiceGrouper.groups(shown)) {
                 kit.add(content, groupCard(group));
                 kit.gap(content, 12);
             }
         }
-        if (!shown.balance.isEmpty()) {
+        if (!shown.getBalance().isEmpty()) {
             LinearLayout money = kit.column();
             kit.card(money);
             // Ink, not the accent: a normal balance is a figure, not a warning.
             kit.listItem(money, "wallet", "رصيد الشحن", null,
-                    shown.balance + " " + (shown.currency.isEmpty() ? "جنيه" : shown.currency), false, false, null);
+                    shown.getBalance() + " " + (shown.getCurrency().isEmpty() ? "جنيه" : shown.getCurrency()), false, false, null);
             kit.add(content, money);
         }
-
-        kit.section(content, "مش على الخط ده");
-        LinearLayout absent = kit.column();
-        kit.card(absent);
-        boolean first = true;
-        for (String product : ServiceGroups.absentOnPrepaid()) {
-            if (!first) kit.divider(absent);
-            first = false;
-            kit.listItem(absent, "info", product, "الموقع بيردّ إن الخدمة دي مش متاحة على الخط ده", null,
-                    false, false, null);
-        }
-        kit.add(content, absent);
 
         kit.section(content, "على موقع ڤودافون");
         LinearLayout portal = kit.column();
@@ -91,18 +80,17 @@ public final class ServicesScreen {
         kit.card(box);
         LinearLayout head = kit.row();
         kit.pad(head, 16, 13, 16, 10);
-        head.addView(kit.iconBubble(group.glyph, kit.soft, kit.ink, 38, 19));
+        head.addView(kit.iconBubble(group.getGlyph(), kit.soft, kit.ink, 38, 19));
         kit.hgap(head, 13);
-        head.addView(kit.text(group.title, 15, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+        head.addView(kit.text(group.getTitle(), 15, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         kit.add(box, head);
-        for (UsageBucket bucket : group.buckets) {
-            if (!bucket.applicable()) continue;
+        for (QuotaBucket bucket : group.getBuckets()) {
             kit.divider(box);
             LinearLayout line = kit.row();
             kit.pad(line, 16, 10, 16, 10);
             LinearLayout texts = kit.column();
             LinearLayout nameRow = kit.row();
-            nameRow.addView(kit.text(bucket.titleAr, 14, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
+            nameRow.addView(kit.text(bucket.getTitleAr(), 14, kit.ink, true), new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
             kit.hgap(nameRow, 6);
             // Named, so a remaining figure here is never read as consumption.
             nameRow.addView(kit.tag("المتبقي", kit.soft, kit.weak));
@@ -112,6 +100,15 @@ public final class ServicesScreen {
             line.addView(texts, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
             kit.hgap(line, 8);
             line.addView(kit.text(bucket.remainingText(), 14, bucket.negative() ? kit.accentInk : kit.ink, true));
+            kit.add(box, line);
+        }
+        // What has been spent out of a bundle, said the same way the plan tab says it.
+        for (ConsumptionCounter counter : group.getCounters()) {
+            kit.divider(box);
+            LinearLayout line = kit.row();
+            kit.pad(line, 16, 10, 16, 10);
+            line.addView(kit.text(counter.usedText(), 14, kit.weak, false),
+                    new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
             kit.add(box, line);
         }
         return box;

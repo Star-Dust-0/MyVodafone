@@ -8,13 +8,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import io.github.stardust.myvodafone.LineIcon;
-import io.github.stardust.myvodafone.data.Account;
-import io.github.stardust.myvodafone.data.UsageBucket;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
+import io.github.stardust.myvodafone.domain.model.QuotaBucket;
 
 /** The home tab: the account, the allowance it leads with, the balance, and three real services. */
 public final class HomeScreen {
     public interface Host {
-        Account account();
+        AccountSnapshot account();
 
         /** How old the reading on screen is, in words. */
         String readingAge();
@@ -43,7 +43,7 @@ public final class HomeScreen {
     }
 
     public void build(LinearLayout content) {
-        Account shown = host.account();
+        AccountSnapshot shown = host.account();
         kit.add(content, accountCard(shown));
         kit.gap(content, 6);
         TextView updated = kit.text("آخر تحديث: " + host.readingAge(), 11, kit.weak, false);
@@ -64,7 +64,7 @@ public final class HomeScreen {
         kit.add(content, services);
     }
 
-    private LinearLayout accountCard(Account shown) {
+    private LinearLayout accountCard(AccountSnapshot shown) {
         LinearLayout box = kit.row();
         kit.card(box);
         kit.pad(box, 16, 13, 16, 13);
@@ -72,30 +72,30 @@ public final class HomeScreen {
         box.addView(kit.iconBubble("user", kit.soft, kit.weak, 46, 24));
         kit.hgap(box, 12);
         LinearLayout names = kit.column();
-        kit.add(names, kit.text(shown.name == null || shown.name.isEmpty() ? "حسابي" : shown.name, 16, kit.ink, true));
+        kit.add(names, kit.text(shown.getName() == null || shown.getName().isEmpty() ? "حسابي" : shown.getName(), 16, kit.ink, true));
         kit.gap(names, 4);
-        TextView number = kit.text(shown.phone, 13, kit.weak, false);
+        TextView number = kit.text(shown.getPhone(), 13, kit.weak, false);
         number.setTextDirection(View.TEXT_DIRECTION_LTR);
         kit.add(names, number);
         box.addView(names, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         kit.hgap(box, 6);
-        box.addView(kit.tag(shown.planName, kit.accentWash, kit.accentInk));
+        box.addView(kit.tag(shown.getPlanName(), kit.accentWash, kit.accentInk));
         kit.hgap(box, 10);
         box.addView(new LineIcon(activity, "left", kit.weak), new LinearLayout.LayoutParams(kit.dp(16), kit.dp(16)));
         kit.action(box, host::onAccountDetails);
         return box;
     }
 
-    private LinearLayout usageCard(Account shown) {
+    private LinearLayout usageCard(AccountSnapshot shown) {
         LinearLayout box = kit.column();
         kit.card(box);
         kit.pad(box, 18, 17, 18, 18);
         LinearLayout header = kit.row();
         header.addView(kit.text("الباقة الحالية", 13, kit.weak, true));
         kit.stretch(header);
-        header.addView(kit.tag(shown.planName, kit.accentWash, kit.accentInk));
+        header.addView(kit.tag(shown.getPlanName(), kit.accentWash, kit.accentInk));
         kit.add(box, header);
-        UsageBucket primary = shown.primaryBucket();
+        QuotaBucket primary = shown.primaryBucket();
         if (primary == null) {
             kit.gap(box, 12);
             kit.add(box, kit.text("لا توجد باقة نشطة حالياً", 19, kit.ink, true));
@@ -116,14 +116,14 @@ public final class HomeScreen {
                 box.addView(progress(primary), new LinearLayout.LayoutParams(UiKit.MATCH, kit.dp(8)));
                 kit.gap(box, 15);
             }
-            if (primary.renewalDate.isEmpty()) {
+            if (primary.getRenewalDate().isEmpty()) {
                 // No date from the site means no countdown: "0 days" would read as an expired package.
                 kit.add(box, kit.text("تاريخ التجديد مش ظاهر على حسابك", 12, kit.weak, false));
             } else {
                 LinearLayout date = kit.row();
-                date.addView(kit.text(primary.daysToRenewal + " يوم على التجديد", 12, kit.weak, false),
+                date.addView(kit.text(primary.getDaysToRenewal() + " يوم على التجديد", 12, kit.weak, false),
                         new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
-                date.addView(kit.text(primary.renewalDate, 12, kit.ink, true));
+                date.addView(kit.text(primary.getRenewalDate(), 12, kit.ink, true));
                 kit.add(box, date);
             }
         }
@@ -135,7 +135,7 @@ public final class HomeScreen {
         return box;
     }
 
-    private LinearLayout moneyCard(Account shown) {
+    private LinearLayout moneyCard(AccountSnapshot shown) {
         LinearLayout money = kit.row();
         kit.card(money);
         kit.pad(money, 18, 15, 18, 15);
@@ -145,16 +145,16 @@ public final class HomeScreen {
         kit.gap(values, 7);
         LinearLayout balance = kit.row();
         balance.setBaselineAligned(false);
-        balance.addView(kit.text(shown.balance.isEmpty() ? "—" : shown.balance, 27, kit.ink, true));
+        balance.addView(kit.text(shown.getBalance().isEmpty() ? "—" : shown.getBalance(), 27, kit.ink, true));
         kit.hgap(balance, 6);
-        balance.addView(kit.text(shown.currency.isEmpty() ? "جنيه" : shown.currency, 13, kit.weak, true));
+        balance.addView(kit.text(shown.getCurrency().isEmpty() ? "جنيه" : shown.getCurrency(), 13, kit.weak, true));
         kit.add(values, balance);
         money.addView(values, new LinearLayout.LayoutParams(0, UiKit.WRAP, 1));
         money.addView(kit.externalPill("شحن", kit.accentWash, kit.accentInk, 37, 68, host::onCharge));
         return money;
     }
 
-    private MeterView progress(UsageBucket bucket) {
+    private MeterView progress(QuotaBucket bucket) {
         MeterView bar = new MeterView(activity, kit.soft, kit.accent, kit.dp(7));
         bar.setContentDescription(bucket.remainingText() + " من " + bucket.totalText());
         bar.setFraction(bucket.progress());

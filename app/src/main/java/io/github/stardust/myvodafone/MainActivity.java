@@ -30,8 +30,8 @@ import android.window.OnBackInvokedDispatcher;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import io.github.stardust.myvodafone.data.Account;
-import io.github.stardust.myvodafone.data.AccountCache;
+import io.github.stardust.myvodafone.data.local.AccountCache;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
 import io.github.stardust.myvodafone.data.Credentials;
 import io.github.stardust.myvodafone.data.LoginError;
 import io.github.stardust.myvodafone.data.SessionCookies;
@@ -76,7 +76,7 @@ public final class MainActivity extends Activity
     private SessionStore sessions;
     private AccountCache cache;
     private VodafoneClient client;
-    private Account account;
+    private AccountSnapshot account;
     private Credentials credentials;
     private LoginError signInFailure;
     private VodafoneClient.Diagnostics lastDiagnostics;
@@ -338,7 +338,7 @@ public final class MainActivity extends Activity
     private LinearLayout[] navItems;
 
     /** The account to draw: the live one, or the debug fixtures in a debug build. */
-    private Account shownAccount() {
+    private AccountSnapshot shownAccount() {
         if (account != null) return account;
         return DemoData.account();
     }
@@ -743,7 +743,7 @@ public final class MainActivity extends Activity
     private void openBrowserSignIn() {
         if (browserDialog != null) return;
         browserFallback = new VodafoneWebFallback(this, phoneValue, new VodafoneWebFallback.Listener() {
-            @Override public void onAccount(Account found) {
+            @Override public void onAccount(AccountSnapshot found) {
                 closeBrowserSignIn();
                 account = found;
                 cache.save(found);
@@ -819,9 +819,9 @@ public final class MainActivity extends Activity
 
     @Override public void onShowDiagnostics() { showDiagnostics(); }
 
-    @Override public Account account() { return shownAccount(); }
+    @Override public AccountSnapshot account() { return shownAccount(); }
 
-    @Override public String readingAge() { return relativeAge(shownAccount().readAtMillis); }
+    @Override public String readingAge() { return relativeAge(shownAccount().getReadAtMillis()); }
 
     @Override public void onRefresh() { refreshNow(); }
 
