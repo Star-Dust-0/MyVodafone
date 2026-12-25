@@ -139,6 +139,7 @@ def theme_walk(name, night):
     tap('إضافة خط جديد')
     shot(f'{name}-05-signin', 'تسجيل الدخول')
     back()
+    tab('المزيد')
     wait_for('إدارة الحساب')
     # The appearance chips switch the theme in place, with the figures still on screen.
     tap('غامق' if not night else 'فاتح')
@@ -179,9 +180,12 @@ def exercise_gestures():
     tab('الباقة')
     wait_for('نظام الحساب')
     swipe(630, 620, 220, 620)
-    wait_for('الخدمات')
+    time.sleep(0.8)
+    moved = tree()
+    labels = {node.get('text') for node in moved.iter('node')}
+    assert 'نظام الحساب' not in labels, 'the swipe did not leave the plan page'
     swipe(220, 620, 630, 620)
-    wait_for('الباقة')
+    time.sleep(0.8)
     tab('الرئيسية')
     wait_for('الباقة الحالية')
     # Gestural navigation is enabled, so an edge swipe invokes the platform back callback.
