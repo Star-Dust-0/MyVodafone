@@ -30,6 +30,7 @@ import io.github.stardust.myvodafone.ui.screens.services.ServicesScreen
 import io.github.stardust.myvodafone.ui.screens.signin.BrowserSignInDialog
 import io.github.stardust.myvodafone.ui.screens.signin.SignInScreen
 import io.github.stardust.myvodafone.ui.screens.site.SiteWebViewScreen
+import io.github.stardust.myvodafone.widget.WidgetPin
 
 /** The site pages the app opens for anything that changes the account. */
 object SitePages {
@@ -168,6 +169,12 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 onDynamicColor = preferences::updateDynamicColor,
                                 onAutoRefresh = preferences::updateAutoRefresh,
                                 onNotifications = preferences::updateNotifications,
+                                // Debug builds only: the screen test and a device check need a way
+                                // to ask for the widget that does not depend on dragging it out of
+                                // the launcher's sheet.
+                                onPinWidget = if (io.github.stardust.myvodafone.BuildConfig.DEBUG) {
+                                    { WidgetPin.request(context) }
+                                } else null,
                                 onPrivacy = { openSite(SitePages.PORTAL, "المساعدة والخصوصية") },
                                 onAbout = { openSite(SitePages.PORTAL, "عن التطبيق") },
                                 onSignOut = {

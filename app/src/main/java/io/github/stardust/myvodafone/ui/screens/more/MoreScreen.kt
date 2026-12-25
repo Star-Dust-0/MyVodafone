@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -84,6 +85,7 @@ fun MoreScreen(
     onAutoRefresh: (Boolean) -> Unit,
     notifications: Boolean,
     onNotifications: (Boolean) -> Unit,
+    onPinWidget: (() -> Unit)? = null,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
     onSignOut: () -> Unit,
@@ -201,6 +203,19 @@ fun MoreScreen(
                         )
                     }
                     Switch(checked = notifications, onCheckedChange = onNotifications)
+                }
+            }
+        }
+        if (onPinWidget != null) {
+            item { SectionTitle("ويدجت الباقة") }
+            item {
+                VfCard {
+                    ListRow(
+                        Icons.Filled.Widgets,
+                        "تثبيت ويدجت الباقة",
+                        subtitle = "بيانات تجريبية، من غير تسجيل دخول",
+                        onClick = onPinWidget
+                    )
                 }
             }
         }
