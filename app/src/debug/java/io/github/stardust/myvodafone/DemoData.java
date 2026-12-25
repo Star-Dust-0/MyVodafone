@@ -1,7 +1,7 @@
 package io.github.stardust.myvodafone;
 
-import io.github.stardust.myvodafone.data.Account;
-import io.github.stardust.myvodafone.data.VodafoneClient;
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
+import io.github.stardust.myvodafone.data.parser.DashboardParser;
 
 /**
  * Debug-only fixtures: lets the screens be exercised on an emulator without a real account.
@@ -32,12 +32,29 @@ public final class DemoData {
             + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
             + "{\"amount\":1.20,\"units\":\"LE\"}}]}]}"
             + "]";
+    /** A data SIM: internet only, in fractions of a gigabyte, with no flex or voice allowance at all. */
+    private static final String USAGE_DATA_SIM = "["
+            + "{\"@type\":\"MI\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+            + "{\"amount\":12.5,\"units\":\"GB\",\"validFor\":{\"endDateTime\":\"2027-02-01T00:00:00.000+00:00\"}}}],"
+            + "\"bucketCounter\":[{\"value\":{\"amount\":7.5}}]}]},"
+            + "{\"@type\":\"MI\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+            + "{\"amount\":2048,\"units\":\"MB\",\"validFor\":{\"endDateTime\":\"2027-02-01T00:00:00.000+00:00\"}}}],"
+            + "\"bucketCounter\":[{\"value\":{\"amount\":1024}}]}]},"
+            + "{\"@type\":\"Tariff\",\"bucket\":[{\"bucketBalance\":[{\"remainingValue\":"
+            + "{\"amount\":0.0,\"units\":\"LE\"}}]}]}"
+            + "]";
     private static final String PLAN = "{\"PlanName\":\"Flex 70\",\"PlanMinutes\":3000}";
+    private static final String PLAN_DATA_SIM = "{\"PlanName\":\"Data SIM 20\",\"PlanMinutes\":0}";
     private static String variant = "unsubscribed";
 
-    /** Debug only: "subscribed" serves the same line without the counters it does not carry. */
+    /**
+     * Debug only: "subscribed" serves the same line without the counters it does not carry, and
+     * "data_sim" serves a data SIM with fractional gigabytes, so the data screens can be exercised
+     * on an emulator without a real line.
+     */
     public static void useVariant(String name) {
         if ("subscribed".equals(name)) variant = "subscribed";
+        else if ("data_sim".equals(name)) variant = "data_sim";
         else variant = "unsubscribed";
     }
 
@@ -48,8 +65,11 @@ public final class DemoData {
         return true;
     }
 
-    public static Account account() {
+    public static AccountSnapshot account() {
+        if ("data_sim".equals(variant)) {
+            return DashboardParser.parse(USAGE_DATA_SIM, PLAN_DATA_SIM, "01098765432", "201098765432", null);
+        }
         String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
-        return VodafoneClient.accountFrom(usage, PLAN, "01012345678", "201012345678");
+        return DashboardParser.parse(usage, PLAN, "01012345678", "201012345678", null);
     }
 }

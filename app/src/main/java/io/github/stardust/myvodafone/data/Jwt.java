@@ -5,12 +5,12 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 
 /** Reads the claims the identity service puts in its access token. */
-final class Jwt {
+public final class Jwt {
     private Jwt() {
     }
 
     /** A claim from the token, looked up inside {@code userInfo} first and then at the top level. */
-    static String claim(String jwt, String name) {
+    public static String claim(String jwt, String name) {
         if (jwt == null) return null;
         String[] parts = jwt.split("\\.");
         if (parts.length < 2) return null;

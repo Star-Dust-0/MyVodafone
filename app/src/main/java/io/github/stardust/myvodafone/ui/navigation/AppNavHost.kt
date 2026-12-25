@@ -1,0 +1,245 @@
+package io.github.stardust.myvodafone.ui.navigation
+
+import android.net.Uri
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import io.github.stardust.myvodafone.BuildConfig
+import io.github.stardust.myvodafone.core.format.LoginMessages
+import io.github.stardust.myvodafone.core.format.PhoneNumbers
+import io.github.stardust.myvodafone.ui.DashboardViewModel
+import io.github.stardust.myvodafone.ui.components.DashboardShimmer
+import io.github.stardust.myvodafone.ui.components.LineSwitcherSheet
+import io.github.stardust.myvodafone.ui.screens.home.HomeScreen
+import io.github.stardust.myvodafone.ui.screens.more.MoreScreen
+import io.github.stardust.myvodafone.ui.screens.plan.PlanScreen
+import io.github.stardust.myvodafone.ui.screens.services.ServicesScreen
+import io.github.stardust.myvodafone.ui.screens.signin.BrowserSignInDialog
+import io.github.stardust.myvodafone.ui.screens.signin.SignInScreen
+import io.github.stardust.myvodafone.ui.screens.site.SiteWebViewScreen
+import io.github.stardust.myvodafone.widget.WidgetPin
+
+/** The site pages the app opens for anything that changes the account. */
+object SitePages {
+    const val HOME = "https://web.vodafone.com.eg/spa/myHome"
+    const val PORTAL = "https://web.vodafone.com.eg/"
+    const val RECHARGE = "https://web.vodafone.com.eg/spa/recharge"
+    const val TRANSFER = "https://web.vodafone.com.eg/spa/balanceTransfer"
+    const val STORES = "https://web.vodafone.com.eg/en/store-locator"
+    const val FAMILY = "https://web.vodafone.com.eg/spa/familySharing"
+    const val PLAN = "https://web.vodafone.com.eg/spa/myPlan"
+
+    /** Pages that change the account, so closing them means the figures are worth reading again. */
+    val CHANGING = setOf("/spa/recharge", "/spa/balanceTransfer", "/spa/myHome", "/spa/myPlan")
+}
+
+private object Routes {
+    const val SIGN_IN = "signin"
+    const val DASHBOARD = "dashboard"
+    const val SITE = "site?url={url}&title={title}"
+
+    fun site(url: String, title: String): String =
+        "site?url=" + Uri.encode(url) + "&title=" + Uri.encode(title)
+}
+
+/**
+ * Where the app is: the sign-in screen, the dashboard, or the operator's own page.
+ *
+ * <p>The sign-in screen and the dashboard are the two states of the app; the site is a place the
+ * person goes and comes back from, so it is a destination of its own and closing it returns to
+ * whatever was underneath.
+ */
+@Composable
+fun AppNavHost(viewModel: DashboardViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val preferences = viewModel.preferences
+    val nav = rememberNavController()
+    val context = LocalContext.current
+    var browserSignIn by remember { mutableStateOf(false) }
+    var switchLines by remember { mutableStateOf(false) }
+
+    fun openSite(url: String, title: String) {
+        nav.navigate(Routes.site(url, title))
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        NavHost(
+            navController = nav,
+            startDestination = if (state.signedIn) Routes.DASHBOARD else Routes.SIGN_IN
+        ) {
+            composable(Routes.SIGN_IN) {
+                SignInScreen(
+                    busy = state.busy,
+                    failure = LoginMessages.of(state.failure),
+                    diagnostics = state.diagnostics,
+                    showDiagnostics = state.showDiagnostics,
+                    onSignIn = { phone, password, label ->
+                        viewModel.signIn(phone, password, label)
+                    },
+                    onBrowserSignIn = { browserSignIn = true },
+                    onForgotPassword = { openSite(SitePages.PORTAL, "نسيت كلمة المرور؟") },
+                    onSignUp = { openSite(SitePages.PORTAL, "تسجيل حساب جديد") },
+                    onToggleDiagnostics = viewModel::toggleDiagnostics
+                )
+                // A sign-in that landed moves the app on. The guard is the count of completed sign-ins,
+                // not "is there an account": someone opening this screen from المزيد already has one.
+                val enteredAt = remember { state.signInCount }
+                androidx.compose.runtime.LaunchedEffect(state.signInCount) {
+                    if (state.signInCount > enteredAt) {
+                        nav.navigate(Routes.DASHBOARD) { popUpTo(Routes.SIGN_IN) { inclusive = true } }
+                    }
+                }
+            }
+
+            composable(Routes.DASHBOARD) {
+                val account = state.account
+                if (account == null) {
+                    DashboardShimmer()
+                } else {
+                    DashboardScaffold(
+                        home = { insets ->
+                            HomeScreen(
+                                account = account,
+                                lineLabel = state.lineLabel,
+                                busy = state.busy,
+                                linesCount = state.lines.size,
+                                onRefresh = viewModel::refresh,
+                                onSwitchLine = { switchLines = true },
+                                onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") },
+                                onCharge = { openSite(SitePages.RECHARGE, "شحن الرصيد") },
+                                onTransfer = { openSite(SitePages.TRANSFER, "تحويل الرصيد") },
+                                onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
+                                onOpenSite = { openSite(SitePages.HOME, "موقع ڤودافون") },
+                                insets = insets
+                            )
+                        },
+                        plan = { insets ->
+                            PlanScreen(
+                                account = account,
+                                onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") },
+                                insets = insets,
+                                history = state.usage,
+                                average = state.usageAverage,
+                                unit = state.usageBucket?.unit
+                            )
+                        },
+                        services = { insets ->
+                            ServicesScreen(
+                                account = account,
+                                onCharge = { openSite(SitePages.RECHARGE, "شحن الرصيد") },
+                                onTransfer = { openSite(SitePages.TRANSFER, "تحويل الرصيد") },
+                                onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
+                                onFamilySharing = { openSite(SitePages.FAMILY, "مشاركة العائلة") },
+                                insets = insets
+                            )
+                        },
+                        more = { insets ->
+                            MoreScreen(
+                                account = account,
+                                lines = state.lines,
+                                activeId = state.activeLineId,
+                                themeMode = preferences.themeMode.collectAsStateWithLifecycle().value,
+                                dynamicColor = preferences.dynamicColor,
+                                autoRefresh = preferences.autoRefresh,
+                                notifications = preferences.notifications,
+                                diagnostics = state.diagnostics,
+                                version = BuildConfig.VERSION_NAME,
+                                onRefresh = viewModel::refresh,
+                                onOpenSite = { openSite(SitePages.HOME, "موقع ڤودافون") },
+                                onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
+                                onSelectLine = viewModel::selectLine,
+                                onRemoveLine = viewModel::removeLine,
+                                onAddLine = {
+                                    nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = false } }
+                                },
+                                onThemeMode = preferences::setThemeMode,
+                                onDynamicColor = preferences::updateDynamicColor,
+                                onAutoRefresh = preferences::updateAutoRefresh,
+                                onNotifications = preferences::updateNotifications,
+                                // Debug builds only: the screen test and a device check need a way
+                                // to ask for the widget that does not depend on dragging it out of
+                                // the launcher's sheet.
+                                onPinWidget = if (io.github.stardust.myvodafone.BuildConfig.DEBUG) {
+                                    { WidgetPin.request(context) }
+                                } else null,
+                                onPrivacy = { openSite(SitePages.PORTAL, "المساعدة والخصوصية") },
+                                onAbout = { openSite(SitePages.PORTAL, "عن التطبيق") },
+                                onSignOut = {
+                                    viewModel.signOut()
+                                    nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
+                                },
+                                insets = insets
+                            )
+                        }
+                    )
+                }
+            }
+
+            composable(
+                route = Routes.SITE,
+                arguments = listOf(
+                    navArgument("url") { type = NavType.StringType },
+                    navArgument("title") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val url = entry.arguments?.getString("url") ?: SitePages.HOME
+                val title = entry.arguments?.getString("title") ?: "موقع ڤودافون"
+                SiteWebViewScreen(
+                    startUrl = url,
+                    title = title,
+                    onClose = { visited ->
+                        nav.popBackStack()
+                        if (visited.any { it in SitePages.CHANGING }) viewModel.refresh()
+                    }
+                )
+            }
+        }
+
+        if (browserSignIn) {
+            BrowserSignInDialog(
+                phone = state.lines.firstOrNull()?.phone ?: "",
+                onAccount = { account ->
+                    browserSignIn = false
+                    viewModel.adoptReading(account)
+                },
+                onSession = { credentials ->
+                    viewModel.adoptSession(credentials, state.lineLabel)
+                },
+                onProblem = { },
+                onDismiss = { browserSignIn = false }
+            )
+        }
+
+        if (switchLines) {
+            LineSwitcherSheet(
+                lines = state.lines,
+                activeId = state.activeLineId,
+                onSelect = { line ->
+                    switchLines = false
+                    viewModel.selectLine(line.id)
+                },
+                onAddLine = {
+                    switchLines = false
+                    nav.navigate(Routes.SIGN_IN)
+                },
+                onDismiss = { switchLines = false }
+            )
+        }
+    }
+    // The context is referenced so the composable keeps a stable reference for future site intents.
+    @Suppress("UNUSED_EXPRESSION")
+    context
+}

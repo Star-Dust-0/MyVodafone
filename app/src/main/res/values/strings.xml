@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My Vodafone</string>
+    <string name="widget_label">باقة ڤودافون</string>
+    <string name="widget_description">المتبقي في باقتك والأيام الباقية للتجديد</string>
+    <string name="alerts_channel_name">تنبيهات الباقة</string>
+    <string name="alerts_channel_description">تنبيه قبل ما الباقة تخلص وقبل التجديد</string>
+    <string name="alert_low_title">الباقة قرّبت تخلص</string>
+    <string name="alert_low_body">%1$s: فاضل %2$s بس.</string>
+    <string name="alert_renewal_title">التجديد قرّب</string>
+    <string name="alert_renewal_body">%1$s هتتجدد خلال %2$d يوم.</string>
+    <string name="alert_renewal_body_tomorrow">%1$s هتتجدد بكرة.</string>
+</resources>

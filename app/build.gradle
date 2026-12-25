@@ -1,4 +1,10 @@
-plugins { id 'com.android.application' }
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+}
 
 android {
     namespace 'io.github.stardust.myvodafone'
@@ -8,8 +14,8 @@ android {
         applicationId 'io.github.stardust.myvodafone'
         minSdk 24
         targetSdk 36
-        versionCode 14
-        versionName '1.0.4'
+        versionCode 20
+        versionName '2.0.0'
     }
     buildTypes {
         release {
@@ -20,6 +26,7 @@ android {
     }
     buildFeatures {
         buildConfig true
+        compose true
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -30,8 +37,40 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 dependencies {
-    testImplementation 'junit:junit:4.13.2'
+    testImplementation libs.junit
     // A real JSON implementation on the unit-test classpath, so the parser tests read actual JSON.
-    testImplementation 'org.json:json:20240303'
+    testImplementation libs.json
+
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.ui.graphics
+    implementation libs.androidx.compose.ui.tooling.preview
+    implementation libs.androidx.compose.foundation
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.compose.material.icons.extended
+    debugImplementation libs.androidx.compose.ui.tooling
+
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+    implementation libs.androidx.navigation.compose
+
+    implementation libs.okhttp
+    implementation libs.kotlinx.coroutines.android
+    implementation libs.kotlinx.serialization.json
+
+    implementation libs.androidx.room.runtime
+    implementation libs.androidx.room.ktx
+    ksp libs.androidx.room.compiler
+
+    implementation libs.androidx.work.runtime.ktx
+    implementation libs.androidx.glance.appwidget
+    implementation libs.androidx.glance.material3
 }
