@@ -93,9 +93,13 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     onSignUp = { openSite(SitePages.PORTAL, "تسجيل حساب جديد") },
                     onToggleDiagnostics = viewModel::toggleDiagnostics
                 )
-                if (state.signedIn) {
-                    // A sign-in that landed moves the app on without leaving the screen in the stack.
-                    nav.navigate(Routes.DASHBOARD) { popUpTo(Routes.SIGN_IN) { inclusive = true } }
+                // A sign-in that landed moves the app on. The guard is the count of completed sign-ins,
+                // not "is there an account": someone opening this screen from المزيد already has one.
+                val enteredAt = remember { state.signInCount }
+                androidx.compose.runtime.LaunchedEffect(state.signInCount) {
+                    if (state.signInCount > enteredAt) {
+                        nav.navigate(Routes.DASHBOARD) { popUpTo(Routes.SIGN_IN) { inclusive = true } }
+                    }
                 }
             }
 
@@ -105,7 +109,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     DashboardShimmer()
                 } else {
                     DashboardScaffold(
-                        home = {
+                        home = { insets ->
                             HomeScreen(
                                 account = account,
                                 lineLabel = state.lineLabel,
@@ -117,25 +121,28 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 onCharge = { openSite(SitePages.RECHARGE, "شحن الرصيد") },
                                 onTransfer = { openSite(SitePages.TRANSFER, "تحويل الرصيد") },
                                 onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
-                                onOpenSite = { openSite(SitePages.HOME, "موقع ڤودافون") }
+                                onOpenSite = { openSite(SitePages.HOME, "موقع ڤودافون") },
+                                insets = insets
                             )
                         },
-                        plan = {
+                        plan = { insets ->
                             PlanScreen(
                                 account = account,
-                                onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") }
+                                onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") },
+                                insets = insets
                             )
                         },
-                        services = {
+                        services = { insets ->
                             ServicesScreen(
                                 account = account,
                                 onCharge = { openSite(SitePages.RECHARGE, "شحن الرصيد") },
                                 onTransfer = { openSite(SitePages.TRANSFER, "تحويل الرصيد") },
                                 onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
-                                onFamilySharing = { openSite(SitePages.FAMILY, "مشاركة العائلة") }
+                                onFamilySharing = { openSite(SitePages.FAMILY, "مشاركة العائلة") },
+                                insets = insets
                             )
                         },
-                        more = {
+                        more = { insets ->
                             MoreScreen(
                                 account = account,
                                 lines = state.lines,
@@ -161,7 +168,8 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 onSignOut = {
                                     viewModel.signOut()
                                     nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
-                                }
+                                },
+                                insets = insets
                             )
                         }
                     )

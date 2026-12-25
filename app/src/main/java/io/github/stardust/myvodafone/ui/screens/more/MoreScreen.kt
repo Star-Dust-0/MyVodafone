@@ -84,7 +84,8 @@ fun MoreScreen(
     onAutoRefresh: (Boolean) -> Unit,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    insets: PaddingValues = PaddingValues(0.dp)
 ) {
     val context = LocalContext.current
     var confirmingSignOut by remember { mutableStateOf(false) }
@@ -106,7 +107,11 @@ fun MoreScreen(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = insets.calculateTopPadding() + 8.dp,
+            bottom = insets.calculateBottomPadding() + 24.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { AccountCard(account, lines.firstOrNull { it.id == activeId }) }

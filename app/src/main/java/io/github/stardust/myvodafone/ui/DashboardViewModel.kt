@@ -36,7 +36,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val firstLoad: Boolean = true,
         val failure: LoginError? = null,
         val diagnostics: String = "",
-        val showDiagnostics: Boolean = false
+        val showDiagnostics: Boolean = false,
+        /** How many sign-ins have completed in this process, so the sign-in screen knows to move on. */
+        val signInCount: Int = 0
     ) {
         val signedIn: Boolean get() = account != null || lines.isNotEmpty()
         val lineLabel: String get() = lines.firstOrNull { it.id == activeLineId }?.label ?: "خطي"
@@ -111,7 +113,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 busy = false,
                 firstLoad = false,
                 failure = null,
-                diagnostics = ""
+                diagnostics = "",
+                signInCount = _state.value.signInCount + 1
             )
         }
     }

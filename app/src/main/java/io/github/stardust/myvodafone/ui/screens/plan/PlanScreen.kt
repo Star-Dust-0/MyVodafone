@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,11 +43,16 @@ import io.github.stardust.myvodafone.ui.components.VfCard
 @Composable
 fun PlanScreen(
     account: AccountSnapshot,
-    onManagePlan: () -> Unit
+    onManagePlan: () -> Unit,
+    insets: PaddingValues = PaddingValues(0.dp)
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = insets.calculateTopPadding() + 8.dp,
+            bottom = insets.calculateBottomPadding() + 24.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (account.quotaBuckets.isEmpty() && account.counters.isEmpty()) {
@@ -84,11 +90,11 @@ fun PlanScreen(
         item { SectionTitle("نظام الحساب") }
         item {
             VfCard {
-                ListRow(Icons.AutoMirrored.Filled.OpenInNew, "نظام الحساب", trailing = account.planName)
+                ListRow(Icons.Filled.Info, "نظام الحساب", trailing = account.planName)
                 if (account.balance.isNotBlank()) {
                     RowDivider()
                     ListRow(
-                        Icons.AutoMirrored.Filled.OpenInNew,
+                        Icons.Filled.AccountBalanceWallet,
                         "الرصيد",
                         trailing = account.balance + " " + account.currency.ifBlank { "جنيه" }
                     )

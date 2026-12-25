@@ -1,7 +1,9 @@
 package io.github.stardust.myvodafone.ui.navigation
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -40,10 +42,10 @@ private enum class Tab(val title: String, val icon: ImageVector) {
  */
 @Composable
 fun DashboardScaffold(
-    home: @Composable () -> Unit,
-    plan: @Composable () -> Unit,
-    services: @Composable () -> Unit,
-    more: @Composable () -> Unit
+    home: @Composable (PaddingValues) -> Unit,
+    plan: @Composable (PaddingValues) -> Unit,
+    services: @Composable (PaddingValues) -> Unit,
+    more: @Composable (PaddingValues) -> Unit
 ) {
     val pagerState = rememberPagerState(pageCount = { Tab.entries.size })
     val scope = rememberCoroutineScope()
@@ -63,17 +65,17 @@ fun DashboardScaffold(
             }
         }
     ) { padding ->
+        // The screens take the scaffold's padding into their own list padding: applied to the pager it
+        // left the last row of every list underneath the bottom bar, where it could not be scrolled to.
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier = Modifier.fillMaxSize()
         ) { page ->
             when (Tab.entries[page]) {
-                Tab.HOME -> home()
-                Tab.PLAN -> plan()
-                Tab.SERVICES -> services()
-                Tab.MORE -> more()
+                Tab.HOME -> home(padding)
+                Tab.PLAN -> plan(padding)
+                Tab.SERVICES -> services(padding)
+                Tab.MORE -> more(padding)
             }
         }
     }

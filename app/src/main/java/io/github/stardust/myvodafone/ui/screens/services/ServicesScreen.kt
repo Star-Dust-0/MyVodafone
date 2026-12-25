@@ -49,12 +49,17 @@ fun ServicesScreen(
     onCharge: () -> Unit,
     onTransfer: () -> Unit,
     onNearestStore: () -> Unit,
-    onFamilySharing: () -> Unit
+    onFamilySharing: () -> Unit,
+    insets: PaddingValues = PaddingValues(0.dp)
 ) {
     val groups = ServiceGrouper.groups(account)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = insets.calculateTopPadding() + 8.dp,
+            bottom = insets.calculateBottomPadding() + 24.dp
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { SectionTitle("خدمات خطك") }

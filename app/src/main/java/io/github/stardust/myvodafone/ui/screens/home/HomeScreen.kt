@@ -3,6 +3,7 @@ package io.github.stardust.myvodafone.ui.screens.home
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +73,8 @@ fun HomeScreen(
     onCharge: () -> Unit,
     onTransfer: () -> Unit,
     onNearestStore: () -> Unit,
-    onOpenSite: () -> Unit
+    onOpenSite: () -> Unit,
+    insets: PaddingValues = PaddingValues(0.dp)
 ) {
     val primary = account.primaryBucket()
     PullToRefreshBox(
@@ -82,8 +84,10 @@ fun HomeScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = insets.calculateTopPadding() + 8.dp,
+                bottom = insets.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
