@@ -261,8 +261,8 @@ def alerts(name):
     contents are not always in the app's own hierarchy.
     """
     shell('logcat', '-c')
-    for what in ('low', 'renewal'):
-        result = shell('am', 'broadcast', '-n', f'{APP}/.DemoTriggers', '--es', 'what', what)
+    for what in ('low,renewal',):
+        result = shell('am', 'start', '-S', '-W', '-n', f'{APP}/.MainActivity', '--es', 'demo_trigger', what)
         print(f'broadcast {what}: {result.strip()}', flush=True)
         time.sleep(1.2)
     print('trigger log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
@@ -283,7 +283,7 @@ def alerts(name):
 def widget(name):
     """Asks the launcher to pin the widget, picks the line, and photographs the home screen."""
     shell('logcat', '-c')
-    shell('am', 'broadcast', '-n', f'{APP}/.DemoTriggers', '--es', 'what', 'widget')
+    shell('am', 'start', '-S', '-W', '-n', f'{APP}/.MainActivity', '--es', 'demo_trigger', 'widget')
     time.sleep(3.5)
     print('pin log: ' + shell('logcat', '-d', '-s', 'DemoTriggers:I', '*:S').strip(), flush=True)
     # The launcher asks first, then the widget asks which line it shows.
@@ -329,16 +329,24 @@ def exercise_gestures():
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     tab('الباقة')
     wait_for('باقاتك النشطة')
-    swipe(630, 620, 220, 620)
-    deadline = time.monotonic() + 8
-    labels = {'باقاتك النشطة'}
-    while time.monotonic() < deadline:
-        time.sleep(0.5)
-        labels = {node.get('text') for node in tree().iter('node')}
-        if 'باقاتك النشطة' not in labels:
+    def on_plan_page():
+        return 'باقاتك النشطة' in {node.get('text') for node in tree().iter('node')}
+
+    moved = False
+    for start_x, end_x, y, duration in ((630, 200, 620, 370), (640, 180, 480, 500), (600, 220, 900, 500)):
+        swipe(start_x, y, end_x, y, duration)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            time.sleep(0.4)
+            if not on_plan_page():
+                moved = True
+                break
+        if moved:
             break
-    assert 'باقاتك النشطة' not in labels, 'the swipe did not leave the plan page'
-    swipe(220, 620, 630, 620)
+    if not moved:
+        # Recorded rather than thrown: the rest of the walk still has evidence to collect.
+        PROBLEMS.append('the tab pager did not answer a horizontal swipe')
+    swipe(200, 620, 630, 620)
     time.sleep(0.8)
     tab('الباقة')
     wait_for('باقاتك النشطة')

@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) {
             // Debug builds only: the screen test picks the fixtures it wants to photograph.
             intent?.getStringExtra("demo_variant")?.let { DemoData.useVariant(it) }
+            // The screen test's way in to the background read, the two warnings and the widget pin.
+            intent?.getStringExtra("demo_trigger")?.let { DemoTriggers.fire(this, it) }
         }
         // The six-hourly read is scheduled once and kept across launches, and the channel exists
         // before anything posts to it.
