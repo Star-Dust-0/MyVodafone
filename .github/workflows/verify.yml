@@ -31,6 +31,25 @@ jobs:
             sleep 20
             ./gradlew --no-daemon --console=plain lintDebug assembleDebug
           }
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --console=plain testDebugUnitTest
+          # Gradle already fails the step on a failing test; this only says how many ran,
+          # so a suite that silently shrank is visible in the log.
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          tests = failures = errors = skipped = 0
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              tests += int(root.get('tests', 0))
+              failures += int(root.get('failures', 0))
+              errors += int(root.get('errors', 0))
+              skipped += int(root.get('skipped', 0))
+          line = f'**Unit tests:** {tests} run, {failures} failed, {errors} errored, {skipped} skipped'
+          print(line)
+          print(f'::notice::{line}')
+          PY
       - name: Release build with R8
         run: |
           set -euo pipefail
