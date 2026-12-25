@@ -246,6 +246,46 @@ def close_site():
         time.sleep(0.9)
 
 
+def alerts(name):
+    """The two warnings the app may post, and the shade that shows them.
+
+    A release build only says these when the six-hourly read finds them due, which an emulator run
+    cannot wait for; the debug build's trigger asks for them by name.
+    """
+    for what in ('low', 'renewal'):
+        shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', what)
+        time.sleep(1.2)
+    shell('cmd', 'statusbar', 'expand-notifications')
+    time.sleep(1.5)
+    shot(f'{name}-12-alerts', 'الباقة قرّبت تخلص')
+    shell('cmd', 'statusbar', 'collapse')
+    time.sleep(0.8)
+
+
+def widget(name):
+    """Asks the launcher to pin the widget, picks the line, and photographs the home screen."""
+    shell('am', 'broadcast', '-a', f'{APP}.DEMO_TRIGGER', '--es', 'what', 'widget')
+    time.sleep(3.5)
+    # The launcher asks first, then the widget asks which line it shows.
+    for label in ('Add', 'إضافة', 'Add automatically', 'إضافة تلقائيًا'):
+        try:
+            tap(label)
+            time.sleep(2.0)
+            break
+        except AssertionError:
+            continue
+    try:
+        tap('Flex 70')
+        time.sleep(2.0)
+    except AssertionError:
+        pass
+    shell('input', 'keyevent', '3')
+    time.sleep(2.5)
+    data = adb('exec-out', 'screencap', '-p', binary=True)
+    (EVIDENCE / f'{name}-13-widget.png').write_bytes(data)
+    print(f'Captured {name}-13-widget', flush=True)
+
+
 def capture_plan_variant(name, variant):
     """The same two screens with the data-SIM fixture: fractional gigabytes, no flex allowance."""
     try:
@@ -354,12 +394,15 @@ def main():
     shell('am', 'broadcast', '-a', 'com.android.systemui.demo', '-e', 'command', 'clock', '-e', 'hhmm', '2051')
     adb('logcat', '-c')
     adb('install', '-r', APK)
+    shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
     shell('input', 'keyevent', '3')
     time.sleep(5)
     dismiss_system_dialogs()
     try:
         theme_walk('light', False)
+        alerts('light')
         capture_plan_variant('light', 'data_sim')
+        widget('light')
         theme_walk('dark', True)
         exercise_gestures()
         tab('الرئيسية')
