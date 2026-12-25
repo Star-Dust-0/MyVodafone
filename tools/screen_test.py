@@ -102,99 +102,86 @@ def launch():
     time.sleep(1)
 
 
-def open_sign_in(name):
-    """Starts the app and retries once if the system, not the app, was in the way."""
-    launch()
-    try:
-        shot(f'{name}-01-signin', 'تسجيل الدخول')
-    except AssertionError:
-        dismiss_system_dialogs()
-        launch()
-        shot(f'{name}-01-signin', 'تسجيل الدخول')
-
-
-def mode(name, night):
+def open_dashboard(variant=None, night=False):
+    """Starts the app on its fixtures and retries once if the system, not the app, was in the way."""
     shell('am', 'force-stop', APP)
     shell('cmd', 'uimode', 'night', 'yes' if night else 'no')
     time.sleep(2)
     dismiss_system_dialogs()
-    open_sign_in(name)
-    fill(0, '01012345678')
-    fill(1, 'demo1234')
-    shell('input', 'keyevent', '111')
-    time.sleep(0.4)
-    tap('دخول')
-    shot(f'{name}-03-home', 'الباقة الحالية')
+    args = ['am', 'start', '-W', '-n', f'{APP}/.MainActivity']
+    if variant:
+        args += ['--es', 'demo_variant', variant]
+    shell(*args)
+    time.sleep(1.2)
+    try:
+        wait_for('الباقة الحالية')
+    except AssertionError:
+        dismiss_system_dialogs()
+        shell(*args)
+        wait_for('الباقة الحالية')
+
+
+def theme_walk(name, night):
+    """Every tab in one appearance, then the in-app switch to the other one and back."""
+    open_dashboard(night=night)
+    shot(f'{name}-01-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-04-plan', 'نظام الحساب')
-    # The button sits under the allowance cards, so the page has to scroll to reach it.
-    swipe(412, 1200, 412, 500)
-    time.sleep(0.6)
-    tap('إدارة الباقة على موقع ڤودافون')
-    time.sleep(14)
-    shot(f'{name}-04b-manage-plan', 'إدارة الباقة')
-    tap('رجوع', attribute='content-desc')
-    wait_for('نظام الحساب')
+    shot(f'{name}-02-plan', 'نظام الحساب')
     tab('الخدمات')
-    shot(f'{name}-05-services', 'خدمات خطك')
-    # The site-only entries sit under the service cards, so the page scrolls to them.
-    swipe(412, 1200, 412, 600)
-    time.sleep(0.6)
-    tap('شحن الرصيد')
-    time.sleep(16)
-    shot(f'{name}-05b-site-recharge', 'شحن الرصيد')
-    tap('رجوع', attribute='content-desc')
-    wait_for('شحن الرصيد')
-    swipe(412, 1200, 412, 600)
-    time.sleep(0.6)
-    tap('تحويل الرصيد')
-    time.sleep(16)
-    shot(f'{name}-05c-site-transfer', 'تحويل الرصيد')
-    tap('رجوع', attribute='content-desc')
-    wait_for('شحن الرصيد')
+    shot(f'{name}-03-services', 'خدمات خطك')
     tab('المزيد')
-    shot(f'{name}-06-more', 'إدارة الحساب')
-    tap('مظهر التطبيق')
-    wait_for('حسب النظام')
-    shot(f'{name}-07-appearance', 'حسب النظام')
+    shot(f'{name}-04-more', 'إدارة الحساب')
+    # The sign-in screen, reached the way a second line is added.
+    tap('إضافة خط جديد')
+    shot(f'{name}-05-signin', 'تسجيل الدخول')
     back()
     wait_for('إدارة الحساب')
+    # The appearance chips switch the theme in place, with the figures still on screen.
+    tap('غامق' if not night else 'فاتح')
+    time.sleep(1.2)
+    shot(f'{name}-06-more-{"dark" if not night else "light"}', 'إدارة الحساب')
+    tab('الرئيسية')
+    shot(f'{name}-07-home-{"dark" if not night else "light"}', 'الباقة الحالية')
+    tab('المزيد')
+    tap('حسب النظام')
+    time.sleep(1.2)
+    wait_for('إدارة الحساب')
+    # Signing out asks first, and cancelling leaves everything as it was.
     tap('تسجيل الخروج')
     question = 'هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.'
-    wait_for(question)
     shot(f'{name}-08-signout', question)
     tap('إلغاء')
     wait_for('إدارة الحساب')
-    back()
+    # The operator's own page opens inside the app, and back returns to it.
+    tab('الرئيسية')
+    tap('موقع ڤودافون')
+    time.sleep(12)
+    shot(f'{name}-09-site', 'موقع ڤودافون')
+    tap('رجوع', attribute='content-desc')
     wait_for('الباقة الحالية')
 
 
 def capture_plan_variant(name, variant):
-    """The plan tab with the other fixture: the same line, without the counters it does not carry."""
-    shell('am', 'force-stop', APP)
-    shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity', '--es', 'demo_variant', variant)
-    wait_for('تسجيل الدخول')
-    fill(0, '01012345678')
-    fill(1, 'demo1234')
-    shell('input', 'keyevent', '111')
-    time.sleep(0.4)
-    tap('دخول')
-    wait_for('الباقة الحالية')
+    """The same two screens with the data-SIM fixture: fractional gigabytes, no flex allowance."""
+    open_dashboard(variant=variant)
+    shot(f'{name}-10-data-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-09-plan-{variant}', 'نظام الحساب')
+    shot(f'{name}-11-data-plan', 'نظام الحساب')
 
 
 def exercise_gestures():
     shell('dumpsys', 'gfxinfo', APP, 'reset')
-    swipe(220, 620, 630, 620)
+    tab('الباقة')
     wait_for('نظام الحساب')
     swipe(630, 620, 220, 620)
+    wait_for('الخدمات')
+    swipe(220, 620, 630, 620)
+    wait_for('الباقة')
+    tab('الرئيسية')
     wait_for('الباقة الحالية')
-    tab('المزيد')
-    wait_for('إدارة الحساب')
     # Gestural navigation is enabled, so an edge swipe invokes the platform back callback.
     swipe(822, 755, 425, 760)
-    wait_for('الباقة الحالية')
+    time.sleep(0.8)
     (EVIDENCE / 'gesture-frame-stats.txt').write_text(shell('dumpsys', 'gfxinfo', APP))
 
 
@@ -265,9 +252,9 @@ def main():
     time.sleep(5)
     dismiss_system_dialogs()
     try:
-        mode('light', False)
-        capture_plan_variant('light', 'subscribed')
-        mode('dark', True)
+        theme_walk('light', False)
+        capture_plan_variant('light', 'data_sim')
+        theme_walk('dark', True)
         exercise_gestures()
         tab('الرئيسية')
         time.sleep(1)

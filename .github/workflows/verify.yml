@@ -2,6 +2,8 @@ name: Verify Android screens
 
 on:
   workflow_dispatch:
+  push:
+    branches: [v2-migration]
 
 permissions:
   contents: read

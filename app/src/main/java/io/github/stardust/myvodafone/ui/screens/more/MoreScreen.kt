@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +35,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -81,6 +86,23 @@ fun MoreScreen(
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    var confirmingSignOut by remember { mutableStateOf(false) }
+    if (confirmingSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmingSignOut = false },
+            title = { Text("تسجيل الخروج") },
+            text = { Text("هل تريد تسجيل الخروج؟ هتحتاج تدخل رقمك وكلمة المرور تاني.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingSignOut = false
+                    onSignOut()
+                }) { Text("تسجيل الخروج") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingSignOut = false }) { Text("إلغاء") }
+            }
+        )
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
@@ -174,7 +196,7 @@ fun MoreScreen(
                     Icons.Filled.Delete,
                     "تسجيل الخروج",
                     tint = MaterialTheme.colorScheme.primary,
-                    onClick = onSignOut
+                    onClick = { confirmingSignOut = true }
                 )
             }
         }
