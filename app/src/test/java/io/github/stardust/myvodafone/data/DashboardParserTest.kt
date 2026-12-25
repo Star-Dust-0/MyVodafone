@@ -194,4 +194,18 @@ class DashboardParserTest {
         val account = DashboardParser.parse(flexAndMoney, "[$plan]", "01012345678", null, null)!!
         assertEquals("فليكس 70", account.planName)
     }
+
+    @Test
+    fun aNegativeAllowanceIsKeptAndSaidInWordsRatherThanDrawn() {
+        val account = DashboardParser.parse(
+            report(entry("MI", "-49", "MB", "149")), null, "01012345678", null, null
+        )!!
+        val bucket = account.quotaBuckets.first()
+        assertTrue(bucket.negative())
+        assertEquals(-49.0, bucket.remaining, 0.001)
+        // The minus is written as a left-to-right mark plus the sign, so the figure does not flip
+        // inside an Arabic sentence.
+        assertTrue(bucket.remainingText().startsWith("\u200E−"))
+        assertEquals(0f, bucket.progress())
+    }
 }

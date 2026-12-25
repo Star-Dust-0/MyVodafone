@@ -349,10 +349,10 @@ def widget(name):
     print(f'Captured {name}-13-widget', flush=True)
 
 
-def capture_plan_variant(name, variant):
+def capture_plan_variant(name, variant, night=False):
     """The same two screens with the data-SIM fixture: fractional gigabytes, no flex allowance."""
     try:
-        open_dashboard(variant=variant)
+        open_dashboard(variant=variant, night=night)
     except AssertionError:
         # Whatever came up instead is kept as evidence, and the walk carries on so the rest of the
         # screens are still captured.
@@ -360,7 +360,7 @@ def capture_plan_variant(name, variant):
         (EVIDENCE / f'{name}-10-data-launch.txt').write_text(
             shell('dumpsys', 'activity', 'activities') + shell('logcat', '-d', '-b', 'crash'))
         PROBLEMS.append(f'{name}: the data-SIM fixture did not open the dashboard')
-        open_dashboard()
+        open_dashboard(night=night)
         return
     shot(f'{name}-10-data-home', 'الباقة الحالية')
     tab('الباقة')
@@ -482,6 +482,7 @@ def main():
         capture_plan_variant('light', 'data_sim')
         widget('light')
         theme_walk('dark', True)
+        capture_plan_variant('dark', 'data_sim', night=True)
         exercise_gestures()
         tab('الرئيسية')
         time.sleep(1)

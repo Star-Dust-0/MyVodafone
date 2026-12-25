@@ -1,5 +1,34 @@
 # Release notes
 
+## 2.0.0
+
+The same app, rebuilt on Kotlin, Jetpack Compose and Material 3, with the parts that were missing.
+
+- **Every screen is Compose now.** The 921-line activity that rebuilt its own views is gone; the
+  theme, the right-to-left direction and the navigation are one small activity, and the six screens
+  are composables. Changing the appearance recomposes the app instead of rebuilding the activity, so
+  the session and the reading no longer go with it.
+- **A week of usage, kept on the phone.** Every reading writes one row per allowance per day into a
+  local Room database, and the plan tab draws the last seven days as bars, right to left, with the
+  daily average the forecast is built on. A gap in the history is spread over the days it covers
+  instead of becoming a spike, and a counter that goes backwards is read as a renewed bundle.
+- **It reads itself every six hours.** A WorkManager job refreshes every saved line when there is a
+  network and the battery is not low, keeps the widgets current, and posts the two warnings the app
+  is allowed to make: under 15% of the primary allowance, and a renewal within 48 hours. Each is said
+  once per bundle cycle, both can be switched off, and Android 13+ asks for the notification
+  permission first.
+- **A home-screen widget in two sizes.** The small size shows the line, what is left, a progress bar
+  and the days to renewal; the medium size adds the balance, when it was last read, and a control
+  that reads again. Each widget remembers its own line, so a phone line and a data SIM can sit side
+  by side.
+- **The operator's own pages stay inside the app.** A plain-http address on the operator's domain,
+  which their sign-in page hands back partway through a redirect, used to be thrown to the browser;
+  it is now loaded in the app after being upgraded to https.
+- **A data line leads with its largest allowance**, whichever unit each allowance arrives in, and a
+  megabyte figure of a gigabyte or more is written in gigabytes with a tag that says so.
+- **The forecast keeps quiet when it cannot know.** With no way to place the reading inside the
+  billing cycle, the app says nothing rather than a number that looks like an answer.
+
 ## 1.0.4
 
 Three defects from his own phone, each traced to its cause.
