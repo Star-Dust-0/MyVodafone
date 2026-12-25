@@ -154,7 +154,13 @@ def theme_walk(name, night):
     open_dashboard(night=night)
     shot(f'{name}-01-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-02-plan', 'نظام الحساب')
+    # The plan page grew a chart card, so its top section is what proves the tab opened; the chart
+    # further down gets its own frame.
+    shot(f'{name}-02-plan', 'باقاتك النشطة')
+    swipe(412, 1150, 412, 640)
+    time.sleep(0.6)
+    shot(f'{name}-02b-chart', 'استهلاكك آخر ٧ أيام')
+    scroll_to_top()
     tab('الخدمات')
     shot(f'{name}-03-services', 'خدمات خطك')
     tab('المزيد')
@@ -301,23 +307,23 @@ def capture_plan_variant(name, variant):
         return
     shot(f'{name}-10-data-home', 'الباقة الحالية')
     tab('الباقة')
-    shot(f'{name}-11-data-plan', 'نظام الحساب')
+    shot(f'{name}-11-data-plan', 'باقاتك النشطة')
 
 
 def exercise_gestures():
     """The tab pager, and the platform back gesture on a screen that has somewhere to go back to."""
     shell('dumpsys', 'gfxinfo', APP, 'reset')
     tab('الباقة')
-    wait_for('نظام الحساب')
+    wait_for('باقاتك النشطة')
     swipe(630, 620, 220, 620)
     time.sleep(0.8)
     moved = tree()
     labels = {node.get('text') for node in moved.iter('node')}
-    assert 'نظام الحساب' not in labels, 'the swipe did not leave the plan page'
+    assert 'باقاتك النشطة' not in labels, 'the swipe did not leave the plan page'
     swipe(220, 620, 630, 620)
     time.sleep(0.8)
     tab('الباقة')
-    wait_for('نظام الحساب')
+    wait_for('باقاتك النشطة')
     # Gestural navigation is enabled, so an edge swipe invokes the platform back callback. It is done
     # on a screen that has somewhere to go back to: on the dashboard itself it would leave the app.
     tab('المزيد')
