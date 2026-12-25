@@ -115,8 +115,17 @@ class VodafoneWebFallback(
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val url = request.url
-            if (url != null && "https" == url.scheme && isSite(url)) return false
+            val url = request.url ?: return false
+            if (isSite(url)) {
+                // The operator's own pages hand back a plain-http address on their way through a
+                // redirect. Loading it here keeps the sign-in flow inside the app, and the address is
+                // upgraded first so nothing is sent in the clear.
+                if ("http" == url.scheme) {
+                    view.loadUrl(url.buildUpon().scheme("https").build().toString())
+                    return true
+                }
+                return "https" != url.scheme
+            }
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, url))
             } catch (noBrowser: Exception) {

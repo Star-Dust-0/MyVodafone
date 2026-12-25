@@ -119,7 +119,16 @@ fun SiteWebViewScreen(
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val url = request.url ?: return false
-                            if ("https" == url.scheme && isSite(url)) return false
+                            if (isSite(url)) {
+                                // The operator's own pages hand back a plain-http address on their way
+                                // through a redirect. Loading it here keeps the flow inside the app, and
+                                // the address is upgraded first so nothing is sent in the clear.
+                                if ("http" == url.scheme) {
+                                    view.loadUrl(url.buildUpon().scheme("https").build().toString())
+                                    return true
+                                }
+                                return "https" != url.scheme
+                            }
                             // A web address outside the operator's domain belongs to the phone's browser;
                             // anything else the page tries (about:, data:, intent:) is ignored rather
                             // than handed to an app that would open over this screen.

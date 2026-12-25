@@ -233,7 +233,17 @@ def site_page(name, night):
 
 def capture_plan_variant(name, variant):
     """The same two screens with the data-SIM fixture: fractional gigabytes, no flex allowance."""
-    open_dashboard(variant=variant)
+    try:
+        open_dashboard(variant=variant)
+    except AssertionError:
+        # Whatever came up instead is kept as evidence, and the walk carries on so the rest of the
+        # screens are still captured.
+        (EVIDENCE / f'{name}-10-data-other.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        (EVIDENCE / f'{name}-10-data-launch.txt').write_text(
+            shell('dumpsys', 'activity', 'activities') + shell('logcat', '-d', '-b', 'crash'))
+        PROBLEMS.append(f'{name}: the data-SIM fixture did not open the dashboard')
+        open_dashboard()
+        return
     shot(f'{name}-10-data-home', 'الباقة الحالية')
     tab('الباقة')
     shot(f'{name}-11-data-plan', 'نظام الحساب')
