@@ -186,40 +186,40 @@ def theme_walk(name, night):
     # its header is checked.
     scroll_to_top()
     wait_for('إدارة الحساب')
-    problem = site_page(name)
+    problem = site_page(name, night)
     if problem:
         PROBLEMS.append(f'{name}: {problem}')
 
 
-def site_page(name):
+def site_page(name, night):
     """The operator's page must open and stay inside the app.
 
     The plan button on the hero card is one of the taps that used to hand the page to Chrome. What the
-    page does next is the thing under test, so the screen and everything started right after the tap are
-    kept as evidence, and a page that leaves the app is recorded rather than thrown so the rest of the
-    walk is still captured.
+    page does next is the thing under test, so the screen and everything the system started are kept as
+    evidence, and a page that leaves the app is recorded rather than thrown so the rest of the walk is
+    still captured.
     """
     tab('الرئيسية')
     scroll_to_top()
+    shell('logcat', '-c')
     tap('إدارة الباقة')
     time.sleep(1.5)
     (EVIDENCE / f'{name}-09-site-open.xml').write_bytes(ET.tostring(tree(), encoding='utf-8'))
     time.sleep(11)
-    started = shell('dumpsys', 'activity', 'activities') + shell('logcat', '-d', '-v', 'brief', '-t', '400')
+    # Only the activity manager's own lines: the full buffer rolls the START line out in seconds.
+    started = shell('logcat', '-d', '-s', 'ActivityTaskManager:I', 'ActivityManager:I', '*:S')
+    started += shell('dumpsys', 'activity', 'activities')
     (EVIDENCE / f'{name}-09-site-intents.txt').write_text(started)
     for line in started.splitlines():
-        if 'android.intent.action.VIEW' in line or 'START u0' in line:
+        if 'START u0' in line or 'android.intent.action.VIEW' in line:
             print('started: ' + line.strip(), flush=True)
     focus = shell('dumpsys', 'window')
     if not re.search(r'mCurrentFocus=.*' + re.escape(APP), focus):
         print('the operator page left the app', flush=True)
-        # Put the app back where it was so the rest of the walk is still captured.
+        # The app is put back on a fresh dashboard so the rest of the walk is still captured. Back
+        # cannot do it: the screen's own back handler walks the page's history first.
         shell('am', 'force-stop', 'com.android.chrome')
-        shell('am', 'start', '-n', f'{APP}/.MainActivity')
-        time.sleep(1.5)
-        back()
-        scroll_to_top()
-        wait_for('الباقة الحالية')
+        open_dashboard(night=night)
         return 'the operator page left the app for another app'
     # The site screen's own back control, whatever title the page ends up carrying.
     shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
