@@ -65,6 +65,11 @@ def main():
     shell('cmd', 'overlay', 'enable', 'com.android.internal.systemui.navbar.gestural')
     adb('logcat', '-c')
     adb('install', '-r', APK)
+    # The app asks for notifications on first launch, and on Android 13+ that dialog takes the focus
+    # away from the sign-in screen, so the screen underneath is never the one on top. A fresh install
+    # here grants it the way a person would, once, before the app is started.
+    shell('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS')
+    shell('cmd', 'appops', 'set', APP, 'POST_NOTIFICATION', 'allow')
     try:
         for name, night in (('light', False), ('dark', True)):
             shell('am', 'force-stop', APP)
