@@ -15,7 +15,7 @@ APP = 'io.github.stardust.myvodafone'
 EVIDENCE = Path('evidence')
 EVIDENCE.mkdir(exist_ok=True)
 APK = os.environ.get('APK_PATH', 'app/build/outputs/apk/release/app-release-unsigned.apk')
-NUMBER_ERROR = 'اكتب رقم موبايل صحيح من 11 رقم، زي 01012345678.'
+SUBMIT = 'تسجيل الدخول'
 
 
 def adb(*args, binary=False, timeout=40):
@@ -62,13 +62,34 @@ def wait_for(label, *, attribute='text', timeout=15):
     return False
 
 
-def tap(label):
+def find(label):
     for node in tree().iter('node'):
         if node.get('text') == label:
-            bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
-            shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
-            return True
-    raise AssertionError(f'No control labelled {label!r} on screen')
+            return node
+    return None
+
+
+def tap(label):
+    node = find(label)
+    if node is None:
+        raise AssertionError(f'No control labelled {label!r} on screen')
+    bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
+    shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
+    return True
+
+
+def submit_enabled():
+    """The 2.0.0 button says the same words as the heading, so pick the button, not the title.
+
+    A live button is the clickable one; a dead button can report itself as not clickable, and then
+    the last node carrying the words is the one under the fields.
+    """
+    nodes = [n for n in tree().iter('node') if n.get('text') == SUBMIT]
+    clickable = [n for n in nodes if n.get('clickable') == 'true']
+    chosen = clickable[0] if clickable else (nodes[-1] if nodes else None)
+    if chosen is None:
+        raise AssertionError('The sign-in button is not on screen')
+    return chosen.get('enabled') == 'true'
 
 
 def shot(name):
@@ -93,10 +114,17 @@ def main():
             shell('am', 'force-stop', APP)
             shell('cmd', 'uimode', 'night', 'yes' if night else 'no')
             shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
-            assert wait_for('تسجيل الدخول'), 'The sign-in screen did not appear'
+            assert wait_for(SUBMIT), 'The sign-in screen did not appear'
             shot(f'{name}-01-signin')
-            tap('دخول')
-            assert wait_for(NUMBER_ERROR), 'An empty entry was not rejected with the number message'
+            # A wrong number is refused on the phone, before anything is asked of the site: the button
+            # stays dead with an entry that cannot be a mobile number, so no account screen can open.
+            tap('رقم الموبايل')
+            shell('input', 'text', '123')
+            tap('كلمة المرور')
+            shell('input', 'text', 'x')
+            shell('input', 'keyevent', '4')
+            time.sleep(1)
+            assert not submit_enabled(), 'The sign-in button accepted a number that is not a mobile number'
             shot(f'{name}-02-validation')
             assert not wait_for('الباقة الحالية', timeout=2), 'The dashboard opened without a sign-in'
             assert not wait_for('بياناتك', timeout=2), 'An account screen opened without a sign-in'
