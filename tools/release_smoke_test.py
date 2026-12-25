@@ -31,6 +31,23 @@ def tree():
     return ET.fromstring(adb('exec-out', 'cat', '/sdcard/ui.xml'))
 
 
+def dismiss_system_dialogs():
+    """A cold emulator sometimes puts an unrelated "isn't responding" dialog over everything.
+
+    Only "Wait" is tapped: "Close app" would end the app this test is watching, which would turn a
+    slow emulator into a false failure.
+    """
+    for label in ('Wait', 'انتظار'):
+        try:
+            nodes = [n for n in tree().iter('node') if n.get('text') == label]
+        except Exception:
+            return
+        for node in nodes:
+            bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
+            shell('input', 'tap', (bounds[0] + bounds[2]) // 2, (bounds[1] + bounds[3]) // 2)
+            time.sleep(1)
+
+
 def wait_for(label, *, attribute='text', timeout=15):
     started = time.monotonic()
     while time.monotonic() - started < timeout:
@@ -38,8 +55,9 @@ def wait_for(label, *, attribute='text', timeout=15):
             if any(node.get(attribute) == label for node in tree().iter('node')):
                 return True
         except (ET.ParseError, subprocess.SubprocessError):
-            time.sleep(0.3)
-            continue
+            pass
+        # A dialog that is not the app's sits above the window this test is looking for and hides it.
+        dismiss_system_dialogs()
         time.sleep(0.3)
     return False
 
