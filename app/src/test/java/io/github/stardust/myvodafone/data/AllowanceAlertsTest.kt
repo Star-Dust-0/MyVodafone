@@ -36,6 +36,18 @@ class AllowanceAlertsTest {
     )
 
     @Test
+    fun `a data line leads with its largest allowance, whatever unit each one is reported in`() {
+        val gigabytes = QuotaBucket("MI", "الإنترنت", DataUnit.GB, 12.5, 20.0, 7.5)
+        val megabytes = QuotaBucket("MI", "الإنترنت", DataUnit.MB, 2048.0, 3072.0, 1024.0)
+        val reading = AccountSnapshot(
+            name = null, phone = "01098765432", planName = "Data SIM 20", balance = "0", currency = "جنيه",
+            quotaBuckets = listOf(megabytes, gigabytes), counters = emptyList(),
+            lineType = LineType.DATA_SIM, readAtMillis = 0L
+        )
+        assertEquals(DataUnit.GB, reading.primaryBucket()!!.unit)
+    }
+
+    @Test
     fun `under fifteen percent is one warning`() {
         val alerts = AllowanceAlerts.due(account(bucket(remaining = 100.0, total = 1000.0)), "line", emptySet())
         assertEquals(1, alerts.size)

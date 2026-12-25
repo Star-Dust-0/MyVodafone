@@ -36,7 +36,7 @@ data class AccountSnapshot(
         }
         if (lineType == LineType.DATA_SIM) {
             val data = quotaBuckets.filter { it.isData() }
-            if (data.isNotEmpty()) return data.maxByOrNull { it.total }
+            if (data.isNotEmpty()) return data.maxByOrNull { it.unit.inMegabytes(it.total) }
         }
         return quotaBuckets.first()
     }

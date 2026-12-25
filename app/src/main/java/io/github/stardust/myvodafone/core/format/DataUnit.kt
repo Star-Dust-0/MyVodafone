@@ -19,4 +19,17 @@ enum class DataUnit(val label: String) {
 
     val isData: Boolean
         get() = this == GB || this == MB || this == KB
+
+    /**
+     * The size in megabytes, so two allowances reported in different units can be compared.
+     *
+     * <p>The site reports one bundle in gigabytes and the next in megabytes on the same line; adding
+     * or ranking those figures without converting them ranks 3,072 megabytes above 20 gigabytes.
+     */
+    fun inMegabytes(value: Double): Double = when (this) {
+        GB -> value * 1024.0
+        MB -> value
+        KB -> value / 1024.0
+        else -> value
+    }
 }
