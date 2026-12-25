@@ -78,8 +78,20 @@ def main():
             assert not wait_for('الباقة الحالية', timeout=2), 'The dashboard opened without a sign-in'
             assert not wait_for('بياناتك', timeout=2), 'An account screen opened without a sign-in'
     finally:
-        crash = adb('logcat', '-d', '-b', 'crash')
-        (EVIDENCE / 'crash.log').write_text(crash)
+        # Whatever went wrong, leave the evidence behind: the crash buffer alone misses an exception
+        # a coroutine swallowed, and a frame with nothing on it says nothing without the log beside it.
+        crash = ''
+        try:
+            crash = adb('logcat', '-d', '-b', 'crash')
+            (EVIDENCE / 'crash.log').write_text(crash)
+            log = adb('logcat', '-d')
+            (EVIDENCE / 'logcat.txt').write_text(log)
+            (EVIDENCE / 'window.txt').write_text(shell('dumpsys', 'window'))
+            (EVIDENCE / 'activities.txt').write_text(shell('dumpsys', 'activity', 'activities'))
+            shot('last-frame')
+            print('\n'.join(log.splitlines()[-200:]))
+        except Exception as problem:  # never let a diagnostic hide the failure it describes
+            print(f'diagnostics failed: {problem!r}')
         if 'FATAL EXCEPTION' in crash:
             raise AssertionError('Android crash buffer is not empty')
 
