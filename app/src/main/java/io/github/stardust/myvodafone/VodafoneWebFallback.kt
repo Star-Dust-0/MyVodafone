@@ -12,10 +12,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import io.github.stardust.myvodafone.core.format.PhoneNumbers
 import io.github.stardust.myvodafone.core.security.MultiSessionStore
 import io.github.stardust.myvodafone.data.Credentials
+import io.github.stardust.myvodafone.data.Jwt
 import io.github.stardust.myvodafone.data.parser.DashboardParser
 import io.github.stardust.myvodafone.domain.model.AccountSnapshot
+import io.github.stardust.myvodafone.domain.model.LineType
+import io.github.stardust.myvodafone.domain.model.SavedLine
 import org.json.JSONObject
 import java.net.URLDecoder
 
@@ -56,6 +60,12 @@ class VodafoneWebFallback(
     private val web: WebView = WebView(activity)
     private var planBody = ""
     private var delivered = false
+
+    /** The number the usage report was asked for, which is the line the page is reading. */
+    private var lastMsisdn: String? = null
+
+    /** A session the page handed over before its number was known. */
+    private var captured: Captured? = null
 
     init {
         val settings: WebSettings = web.settings
@@ -200,31 +210,71 @@ class VodafoneWebFallback(
         }
     }
 
-    /** Keeps a captured session so the refresh and the next launch work without signing in again. */
+    /**
+     * Keeps a captured session so the refresh and the next launch work without signing in again.
+     *
+     * <p>A line is keyed by its number, so the session waits here until that number is known: what
+     * the person typed, the token's own `msisdn`, or the number the report was asked for. v2.0.0
+     * saved it under whatever had been typed, which on a first sign-in through this page was nothing,
+     * and the saved line then carried an empty id and an empty number.
+     */
     private fun keep(access: String, refresh: String?, expires: Long) {
-        val credentials = Credentials(typedPhone, access, refresh, expires)
+        captured = Captured(access, refresh, expires)
+        emit()
+    }
+
+    /** Hands the captured session on once the line's number is known. */
+    private fun emit() {
+        val session = captured ?: return
+        val phone = resolvedPhone(session.access)
+        if (phone.isEmpty()) return
+        captured = null
         activity.runOnUiThread {
             sessions?.let { store ->
-                val current = store.active()
-                val label = current?.label ?: "خطي"
+                val label = store.active()?.label ?: "خطي"
                 store.saveLine(
-                    io.github.stardust.myvodafone.domain.model.SavedLine(
-                        id = typedPhone,
+                    SavedLine(
+                        id = phone,
                         label = label,
-                        phone = typedPhone,
-                        accessToken = access,
-                        refreshToken = refresh,
-                        expiresAt = expires,
-                        lineType = io.github.stardust.myvodafone.domain.model.LineType.FLEX,
+                        phone = phone,
+                        accessToken = session.access,
+                        refreshToken = session.refresh,
+                        expiresAt = session.expires,
+                        lineType = LineType.FLEX,
                         addedAt = System.currentTimeMillis()
                     )
                 )
             }
-            onSession?.onSession(credentials)
+            onSession?.onSession(Credentials(phone, session.access, session.refresh, session.expires))
         }
     }
 
+    /**
+     * The number this line belongs to, in the one shape the store keys lines by: what was typed when
+     * it is a real mobile number, otherwise the token's own claim, otherwise the number the report
+     * named. Anything else is no number at all, and a line is never saved without one.
+     */
+    private fun resolvedPhone(access: String): String {
+        for (candidate in arrayOf(typedPhone, Jwt.claim(access, "msisdn"), lastMsisdn)) {
+            val local = localNumber(candidate)
+            if (PhoneNumbers.isMobile(local)) return local
+        }
+        return ""
+    }
+
+    /** 201XXXXXXXXX and 01XXXXXXXXX are the same line; the store may hold only one of them. */
+    private fun localNumber(raw: String?): String {
+        val digits = (raw ?: "").filter { it.isDigit() }
+        return if (digits.length == 12 && digits.startsWith("20")) "0" + digits.substring(2) else digits
+    }
+
+    private class Captured(val access: String, val refresh: String?, val expires: Long)
+
     private fun deliver(usage: String, msisdn: String?) {
+        if (!msisdn.isNullOrEmpty()) lastMsisdn = msisdn
+        // The report can arrive before the token, so a session already captured is saved now that
+        // its number is known.
+        emit()
         activity.runOnUiThread {
             if (delivered) return@runOnUiThread
             val account = DashboardParser.parse(usage, planBody, typedPhone, msisdn, null)

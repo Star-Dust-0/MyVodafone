@@ -59,6 +59,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    /**
+     * A session for a sign-in the person asked not to keep. It lives as long as this process, so a
+     * refresh still reads the figures instead of returning quietly because there is no saved line.
+     */
+    private var ephemeralCredentials: Credentials? = null
+
     private val settings: SettingsRepository = SettingsRepository.forContext(application)
     private val store: MultiSessionStore = MultiSessionStore.forContext(application)
     private val cache: AccountCache = AccountCache.forContext(application)
@@ -111,6 +117,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val credentials = outcome.credentials
             if (credentials != null && settings.remember) {
+                ephemeralCredentials = null
                 val line = SavedLine(
                     id = credentials.phone,
                     label = label.ifBlank { "خطي" },
@@ -123,6 +130,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 )
                 val snapshot = store.saveLine(line)
                 _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+            } else if (credentials != null) {
+                // Not written to disk, but still the session this process reads with.
+                ephemeralCredentials = credentials
             }
             cache.save(account)
             _state.value = _state.value.copy(
@@ -133,16 +143,20 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 diagnostics = "",
                 signInCount = _state.value.signInCount + 1
             )
+            // The history and the widget draw from the first reading too, not only from a refresh.
+            keep(account)
         }
     }
 
     /** Reads the figures again with the line on screen. */
     fun refresh() {
-        val line = activeLine() ?: return
+        val line = activeLine()
+        // A session the person chose not to keep is still the one this process signs in with.
+        val credentials = line?.let { credentialsOf(it) } ?: ephemeralCredentials ?: return
         if (_state.value.busy) return
         _state.value = _state.value.copy(busy = true)
         viewModelScope.launch {
-            val outcome = repository.refresh(credentialsOf(line)).await()
+            val outcome = repository.refresh(credentials).await()
             val account = outcome.account
             if (account == null) {
                 _state.value = _state.value.copy(
@@ -155,15 +169,19 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             }
             val renewed = outcome.credentials
             if (renewed != null) {
-                val snapshot = store.saveLine(
-                    line.copy(
-                        accessToken = renewed.accessToken,
-                        refreshToken = renewed.refreshToken ?: line.refreshToken,
-                        expiresAt = renewed.expiresAt,
-                        lineType = account.lineType
+                if (line == null) {
+                    ephemeralCredentials = renewed
+                } else {
+                    val snapshot = store.saveLine(
+                        line.copy(
+                            accessToken = renewed.accessToken,
+                            refreshToken = renewed.refreshToken ?: line.refreshToken,
+                            expiresAt = renewed.expiresAt,
+                            lineType = account.lineType
+                        )
                     )
-                )
-                _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+                    _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+                }
             }
             cache.save(account)
             _state.value = _state.value.copy(
@@ -179,6 +197,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     /** Switches which line the screens read. */
     fun selectLine(id: String) {
         val snapshot = store.setActive(id)
+        // A session for another line is not this line's session.
+        ephemeralCredentials = null
         _state.value = _state.value.copy(
             lines = snapshot.lines,
             activeLineId = snapshot.activeLineId,
@@ -191,6 +211,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun removeLine(id: String) {
         val snapshot = store.remove(id)
+        if (snapshot.lines.isEmpty()) ephemeralCredentials = null
         _state.value = _state.value.copy(
             lines = snapshot.lines,
             activeLineId = snapshot.activeLineId,
@@ -203,14 +224,39 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun signOut() {
         store.clear()
         cache.clear()
+        ephemeralCredentials = null
         api.forgetSession()
         _state.value = UiState(lines = emptyList(), firstLoad = false)
     }
 
-    /** Shows a reading the WebView captured, without asking the services again. */
+    /**
+     * Shows a reading the WebView captured, without asking the services again.
+     *
+     * <p>It counts as a completed sign-in, because that is what it is: the sign-in screen waits for
+     * that count to move, and v2.0.0 left the person sitting on it with the dialog closed. It also
+     * writes back the line type the reading settled on, because the session usually arrives before
+     * the reading does and the line was saved with the default one.
+     */
     fun adoptReading(account: AccountSnapshot) {
         cache.save(account)
-        _state.value = _state.value.copy(account = account, busy = false, firstLoad = false, failure = null)
+        val current = _state.value
+        val active = current.lines.firstOrNull { it.id == current.activeLineId } ?: current.lines.firstOrNull()
+        var lines = current.lines
+        var activeId = current.activeLineId
+        if (active != null && active.lineType != account.lineType) {
+            val snapshot = store.saveLine(active.copy(lineType = account.lineType))
+            lines = snapshot.lines
+            activeId = snapshot.activeLineId
+        }
+        _state.value = current.copy(
+            account = account,
+            busy = false,
+            firstLoad = false,
+            failure = null,
+            lines = lines,
+            activeLineId = activeId,
+            signInCount = current.signInCount + 1
+        )
         keep(account)
     }
 
