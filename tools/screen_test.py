@@ -324,15 +324,25 @@ def widget(name):
     if opened:
         time.sleep(2.0)
         (EVIDENCE / f'{name}-13b-picker.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        # The picker is a long alphabetical list; the app is found by scrolling to it.
+        for _ in range(10):
+            labels = {node.get('text') for node in tree().iter('node')}
+            if 'My Vodafone' in labels or 'باقة ڤودافون' in labels:
+                break
+            swipe(412, 1300, 412, 700)
         try:
             tap('My Vodafone')
-            time.sleep(2.0)
-            (EVIDENCE / f'{name}-13c-preview.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
-            shell('input', 'swipe', 412, 1150, 412, 700, 1200)
-            time.sleep(2.5)
-            (EVIDENCE / f'{name}-13d-placed.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
         except AssertionError:
-            pass
+            try:
+                tap('باقة ڤودافون')
+            except AssertionError:
+                pass
+        time.sleep(2.0)
+        (EVIDENCE / f'{name}-13c-preview.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+        # The preview is held and dragged up onto the home screen.
+        shell('input', 'swipe', 412, 1150, 412, 600, 1500)
+        time.sleep(3.0)
+        (EVIDENCE / f'{name}-13d-placed.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
     shell('input', 'keyevent', '3')
     time.sleep(1.5)
     print(f'Captured {name}-13-widget', flush=True)
