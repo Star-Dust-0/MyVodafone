@@ -183,13 +183,17 @@ def theme_walk(name, night):
     # its header is checked.
     scroll_to_top()
     wait_for('إدارة الحساب')
-    # The operator's own page opens inside the app, and back returns to it. The shortcut tile is in
-    # the second row of the home page, below the fold, so the page is scrolled to it first.
+    # The plan button on the hero card opens the operator's own page inside the app; this is one of the
+    # taps that used to hand the page to Chrome. What the page does next is the thing under test, so
+    # the screen and the intents started right after the tap are kept as evidence.
     tab('الرئيسية')
     scroll_to_top()
-    reveal('موقع ڤودافون')
-    tap('موقع ڤودافون')
-    time.sleep(12)
+    tap('إدارة الباقة')
+    time.sleep(1.5)
+    (EVIDENCE / f'{name}-09-site-open.xml').write_bytes(ET.tostring(tree(), encoding='utf-8'))
+    (EVIDENCE / f'{name}-09-site-intents.txt').write_text(
+        shell('logcat', '-d', '-v', 'brief', '-t', '300'))
+    time.sleep(11)
     # The site screen's own back control, whatever title the page ends up carrying.
     shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
     tap('رجوع', attribute='content-desc')
