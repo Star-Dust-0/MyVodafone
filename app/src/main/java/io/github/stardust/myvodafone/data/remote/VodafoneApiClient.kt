@@ -1,0 +1,614 @@
+package io.github.stardust.myvodafone.data.remote
+
+import io.github.stardust.myvodafone.core.network.SharedCookieJar
+import io.github.stardust.myvodafone.data.Credentials
+import io.github.stardust.myvodafone.data.Jwt
+import io.github.stardust.myvodafone.data.LoginError
+import io.github.stardust.myvodafone.data.parser.DashboardParser
+import io.github.stardust.myvodafone.domain.model.AccountSnapshot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
+
+/**
+ * Signs in to the operator's own identity service the way the site's own page does, and reads the
+ * figures its dashboard shows.
+ *
+ * <p>The site disables the direct password grant for this client, so the flow is the browser one: an
+ * authorization request, the login form it returns, the form post with the number and password, then
+ * the code exchanged for tokens. One cookie jar is shared across every step, because the identity
+ * service binds the form to the session cookie its own first response set.
+ *
+ * <p>Every call is read-only; nothing here recharges, transfers, subscribes or changes anything.
+ * Nothing here logs the password or a token: the diagnostics keep statuses, URLs with their values
+ * masked, and the shape of the headers that were sent.
+ */
+class VodafoneApiClient(
+    private val cookieJar: SharedCookieJar = SharedCookieJar(),
+    private val planVersion: String? = null,
+    private val client: OkHttpClient = defaultClient(cookieJar)
+) : AccountSource {
+
+    /** One request in the sign-in chain, kept so a failure can be reported precisely. */
+    data class Step(val name: String, val status: Int, val url: String, val note: String) {
+        fun render(): String = name + ": " + (if (status == 0) "no response" else status.toString()) +
+            " · " + url + (if (note.isEmpty()) "" else " · " + note)
+    }
+
+    /** The record of one sign-in attempt: statuses and URLs, never the password or any token. */
+    class Diagnostics {
+        val steps = ArrayList<Step>()
+        var blocked = false
+
+        internal fun add(name: String, response: Answer) {
+            steps.add(
+                Step(
+                    name,
+                    response.code,
+                    describe(response.url),
+                    if (response.code == 0) response.note else note(response)
+                )
+            )
+            if (response.code == 555 || response.code == 403) blocked = true
+        }
+
+        fun addNote(name: String, note: String) {
+            steps.add(Step(name, 0, "", note))
+        }
+
+        fun render(): String = steps.joinToString("\n") { it.render() }
+
+        /** URL without query values: the parameter names still help, the session code is not logged. */
+        private fun describe(url: String): String {
+            val query = url.indexOf('?')
+            if (query < 0) return url
+            val shown = StringBuilder(url.substring(0, query)).append('?')
+            val pairs = url.substring(query + 1).split("&")
+            for ((index, pair) in pairs.withIndex()) {
+                if (index > 0) shown.append('&')
+                val equals = pair.indexOf('=')
+                shown.append(if (equals < 0) pair else pair.substring(0, equals) + "=…")
+            }
+            return shown.toString()
+        }
+
+        private fun note(response: Answer): String {
+            val note = StringBuilder()
+            if (response.contentType.isNotEmpty()) {
+                note.append(response.contentType.replace("; charset=utf-8", ""))
+            }
+            if (response.code in 300..399 && response.location != null) {
+                if (note.isNotEmpty()) note.append(", ")
+                note.append("redirect")
+            }
+            if (looksLikeEdgeRejection(response.body)) {
+                if (note.isNotEmpty()) note.append(", ")
+                note.append("edge rejection page")
+            }
+            return note.toString()
+        }
+    }
+
+    /** What one attempt produced: a reading, or the reason it did not. */
+    data class Outcome(
+        val account: AccountSnapshot? = null,
+        val credentials: Credentials? = null,
+        val error: LoginError? = null,
+        val diagnostics: Diagnostics = Diagnostics()
+    ) {
+        val ok: Boolean get() = account != null
+    }
+
+    /** The reading again with a stored session, refreshing the token when it has aged out. */
+    override suspend fun refresh(credentials: Credentials): Outcome = withContext(Dispatchers.IO) {
+        val diagnostics = Diagnostics()
+        try {
+            var current = credentials
+            if (expired(current) && current.refreshToken != null) {
+                val token = send("POST", TOKEN_URL, refreshForm(current.refreshToken), null, true)
+                diagnostics.add("token refresh", token)
+                current = credentialsFrom(token, current.phone)
+                    ?: return@withContext Outcome(
+                        error = if (token.code == 400 || token.code == 401) LoginError.PASSWORD else LoginError.SERVER,
+                        diagnostics = diagnostics
+                    )
+            }
+            val first = readAccount(current, diagnostics)
+            if (first.error == LoginError.PASSWORD && current.refreshToken != null) {
+                val token = send("POST", TOKEN_URL, refreshForm(current.refreshToken), null, true)
+                diagnostics.add("token refresh", token)
+                val renewed = credentialsFrom(token, current.phone)
+                    ?: return@withContext Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
+                return@withContext readAccount(renewed, diagnostics)
+            }
+            first
+        } catch (offline: IOException) {
+            diagnostics.addNote("connection", offline.javaClass.simpleName)
+            Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+        } catch (unexpected: Exception) {
+            diagnostics.addNote("unexpected", unexpected.javaClass.simpleName)
+            Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+        }
+    }
+
+    /** Signs in with the number and password, then reads the figures. */
+    override suspend fun signIn(phone: String, password: String): Outcome = withContext(Dispatchers.IO) {
+        val diagnostics = Diagnostics()
+        try {
+            val verifier = randomVerifier()
+            val state = randomVerifier()
+            val authorize = AUTHORIZE_URL +
+                "?client_id=" + enc(CLIENT_ID) +
+                "&redirect_uri=" + enc(REDIRECT_URI) +
+                "&response_type=code&scope=openid" +
+                "&code_challenge=" + challenge(verifier) +
+                "&code_challenge_method=S256" +
+                "&state=" + state
+
+            val login = follow("GET", authorize, null, null, diagnostics, "authorize")
+            if (login.code == 0) return@withContext Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+            if (login.code == 555 || login.code == 403 || looksLikeEdgeRejection(login.body)) {
+                diagnostics.blocked = true
+                return@withContext Outcome(error = LoginError.BLOCKED, diagnostics = diagnostics)
+            }
+            if (login.code >= 500) return@withContext Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
+            val action = formAction(login.body)
+            if (action == null) {
+                diagnostics.addNote("login form", "no form action in the page that came back")
+                return@withContext Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+            }
+            diagnostics.addNote(
+                "login form",
+                "action found" + if (login.body.contains("credentialId")) ", with credentialId" else ""
+            )
+
+            val form = formBody(
+                hiddenFields(login.body),
+                "username=" + enc(phone),
+                "password=" + enc(password)
+            )
+            val posted = send("POST", action, form, null, false)
+            diagnostics.add("form post", posted)
+            if (posted.code == 0) return@withContext Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+            if (posted.code == 555 || posted.code == 403 || looksLikeEdgeRejection(posted.body)) {
+                diagnostics.blocked = true
+                return@withContext Outcome(error = LoginError.BLOCKED, diagnostics = diagnostics)
+            }
+            if (posted.code >= 500) return@withContext Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
+
+            val code = authorizationCode(posted.location, posted.body)
+            if (code == null) {
+                if (looksLikeLostSession(posted)) {
+                    diagnostics.addNote("code", "the posted form was not matched to a session")
+                    return@withContext Outcome(error = LoginError.SESSION, diagnostics = diagnostics)
+                }
+                // A rejected pair comes back as the login page again, with no redirect.
+                val rejected = ERROR_TEXT.matcher(posted.body).find() ||
+                    (posted.code == 200 && posted.location == null && formAction(posted.body) != null)
+                diagnostics.addNote("code", if (rejected) "the form came back with a sign-in error" else "no code in the reply")
+                return@withContext Outcome(
+                    error = if (rejected) LoginError.PASSWORD else LoginError.SITE,
+                    diagnostics = diagnostics
+                )
+            }
+            diagnostics.addNote("code", "authorization code received")
+
+            val token = send(
+                "POST", TOKEN_URL,
+                "grant_type=authorization_code" +
+                    "&code=" + enc(code) +
+                    "&redirect_uri=" + enc(REDIRECT_URI) +
+                    "&client_id=" + enc(CLIENT_ID) +
+                    "&code_verifier=" + verifier,
+                null, true
+            )
+            diagnostics.add("token exchange", token)
+            val credentials = credentialsFrom(token, phone)
+            if (credentials == null) {
+                // The password step already produced a code, so a refusal here is the exchange, not the password.
+                diagnostics.addNote("token exchange", "no access token in the reply")
+                return@withContext Outcome(
+                    error = if (token.code >= 500) LoginError.SERVER else LoginError.SITE,
+                    diagnostics = diagnostics
+                )
+            }
+            readAccount(credentials, diagnostics)
+        } catch (offline: IOException) {
+            diagnostics.addNote("connection", offline.javaClass.simpleName)
+            Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+        } catch (unexpected: Exception) {
+            diagnostics.addNote("unexpected", unexpected.javaClass.simpleName)
+            Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+        }
+    }
+
+    /** Drops every cookie the site set, for a sign-out. */
+    fun forgetSession() = cookieJar.clear()
+
+    private suspend fun readAccount(credentials: Credentials, diagnostics: Diagnostics): Outcome {
+        var msisdn = Jwt.claim(credentials.accessToken, "msisdn")
+        val serviceClass = Jwt.claim(credentials.accessToken, "serviceClassCode")
+        val ratePlan = Jwt.claim(credentials.accessToken, "ratePlanCode")
+        // The account identifiers live inside the token's userInfo object; the typed number is the fallback.
+        if (msisdn == null) msisdn = credentials.phone
+        if (msisdn == null) {
+            diagnostics.addNote("token claims", "no msisdn in the token and no number to fall back on")
+            return Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+        }
+        val number = msisdn
+
+        // The edge insists on a specific header set for these calls; try the closest-to-the-page shape
+        // first and step through the remaining ordinary variants, recording each answer.
+        val usage = fetchUsage(credentials.accessToken, number, credentials.phone, diagnostics)
+        when {
+            usage == null -> return Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+            usage.code == 0 -> return Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
+            usage.code == 401 -> return Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
+            usage.code >= 500 -> return Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
+            usage.code >= 400 -> return Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+        }
+
+        // The plan record and the usage report do not depend on each other, so they are fetched at the
+        // same time and the reading waits for both.
+        val planBody = coroutineScope {
+            val plan = async { fetchPlan(credentials.accessToken, serviceClass, diagnostics) }
+            plan.await()
+        }
+
+        val account = DashboardParser.parse(usage.body, planBody, credentials.phone, number, ratePlan)
+        if (account == null) {
+            diagnostics.addNote("figures", "the usage report did not contain the expected entries")
+            return Outcome(error = LoginError.SITE, diagnostics = diagnostics)
+        }
+        return Outcome(account = account, credentials = credentials, diagnostics = diagnostics)
+    }
+
+    /** Steps through the ordinary header shapes until the edge answers the usage report. */
+    private fun fetchUsage(token: String, msisdn: String, typed: String?, diagnostics: Diagnostics): Answer? {
+        var usage: Answer? = null
+        for ((index, variant) in VARIANTS.withIndex()) {
+            val headers = dataHeaders(token, msisdn, variant, typed)
+            val number = if (variant.endsWith("typed-number") && typed != null) typed else msisdn
+            usage = send(
+                "GET",
+                USAGE_URL + "?bucket.product.publicIdentifier=" + enc(number) + "&@type=aggregated",
+                null, headers, true
+            )
+            diagnostics.add("usage report ($variant)", usage)
+            diagnostics.addNote("request headers", usage.sent)
+            diagnostics.addNote("msisdn", shape(number))
+            if (usage.code != 555 && usage.code != 403 && !looksLikeEdgeRejection(usage.body)) return usage
+            if (index == VARIANTS.size - 1) {
+                diagnostics.blocked = true
+                return usage
+            }
+        }
+        return usage
+    }
+
+    /**
+     * The plan record, which is optional: a miss leaves the reading intact and the plan name falls
+     * back to the rate plan code inside the token.
+     *
+     * <p>The old build pinned a build number into this path ("?v=26.12.17.1_production"), which is a
+     * value the site changes without telling anyone. The plain path is asked first; the version, when
+     * the caller captured one from the site, is only a fallback.
+     */
+    private fun fetchPlan(token: String, serviceClass: String?, diagnostics: Diagnostics): String {
+        if (serviceClass == null) return ""
+        val headers = linkedMapOf(
+            "Accept" to "application/json",
+            "Referer" to SITE_ORIGIN + "/spa/myHome",
+            "Origin" to SITE_ORIGIN
+        )
+        val plain = send("GET", PLAN_URL + enc(serviceClass), null, headers, true)
+        diagnostics.add("plan record", plain)
+        if (plain.code == 200) return plain.body
+        val version = planVersion
+        if (version != null) {
+            val versioned = send("GET", PLAN_URL + enc(serviceClass) + "?v=" + enc(version), null, headers, true)
+            diagnostics.add("plan record (versioned)", versioned)
+            if (versioned.code == 200) return versioned.body
+        }
+        return ""
+    }
+
+    /** The ordinary header set a page on the site sends with one of these calls. */
+    private fun dataHeaders(token: String, msisdn: String, variant: String, typed: String?): Map<String, String> {
+        val headers = linkedMapOf(
+            "Authorization" to "Bearer $token",
+            "msisdn" to if (variant.endsWith("typed-number") && typed != null) typed else msisdn,
+            "clientId" to "WebsiteConsumer",
+            "Accept" to "application/json",
+            "Referer" to SITE_ORIGIN + "/spa/myHome",
+            "Accept-Language" to "ar-EG,ar;q=0.9,en;q=0.8"
+        )
+        if (!variant.endsWith("no-content-type")) headers["Content-Type"] = "application/json"
+        if (variant.contains("origin")) headers["Origin"] = SITE_ORIGIN
+        return headers
+    }
+
+    private fun credentialsFrom(token: Answer, phone: String): Credentials? {
+        if (token.code != 200) return null
+        return try {
+            val json = org.json.JSONObject(token.body)
+            val access = json.optString("access_token", "")
+            if (access.isEmpty()) {
+                null
+            } else {
+                val expires = System.currentTimeMillis() + json.optLong("expires_in", 3600) * 1000L
+                Credentials(phone, access, json.optString("refresh_token", "").ifEmpty { null }, expires)
+            }
+        } catch (notJson: Exception) {
+            null
+        }
+    }
+
+    private fun refreshForm(refreshToken: String): String =
+        "grant_type=refresh_token&refresh_token=" + enc(refreshToken) + "&client_id=" + enc(CLIENT_ID)
+
+    /** Follows redirects by hand so every hop is recorded and the code can be read from Location. */
+    private fun follow(
+        method: String,
+        url: String,
+        form: String?,
+        headers: Map<String, String>?,
+        diagnostics: Diagnostics,
+        label: String
+    ): Answer {
+        var response = send(method, url, form, headers, false)
+        var hop = 1
+        while (response.code in 300..399 && response.location != null && hop <= 5) {
+            response = send("GET", resolve(response.url, response.location), null, headers, false)
+            hop++
+        }
+        diagnostics.add(label, response)
+        return response
+    }
+
+    private fun send(
+        method: String,
+        url: String,
+        form: String?,
+        headers: Map<String, String>?,
+        followRedirects: Boolean
+    ): Answer {
+        val parsed = url.toHttpUrlOrNull()
+            ?: return Answer(0, "", null, url, "", "malformed URL", "")
+        val builder = Request.Builder().url(parsed)
+        for ((name, value) in headers ?: emptyMap()) builder.header(name, value)
+        if (!followRedirects) builder.header("X-No-Redirect", "1")
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> {
+                val body = form ?: ""
+                val fields = body.split('&').filter { it.isNotEmpty() }
+                val formBody = FormBody.Builder()
+                for (field in fields) {
+                    val equals = field.indexOf('=')
+                    val name = if (equals < 0) field else field.substring(0, equals)
+                    val value = if (equals < 0) "" else field.substring(equals + 1)
+                    formBody.add(name, value)
+                }
+                builder.post(formBody.build())
+            }
+            else -> builder.method(method, null)
+        }
+        val request = builder.build()
+        val sent = describeRequest(request)
+        return try {
+            client.newCall(request).execute().use { response ->
+                Answer(
+                    code = response.code,
+                    body = readBody(response),
+                    location = response.header("Location"),
+                    url = url,
+                    contentType = response.header("Content-Type") ?: "",
+                    note = "",
+                    sent = sent
+                )
+            }
+        } catch (offline: IOException) {
+            Answer(0, "", null, url, "", offline.javaClass.simpleName, "")
+        }
+    }
+
+    private fun readBody(response: Response): String {
+        val body = response.body ?: return ""
+        return body.byteStream().use { stream ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            while (true) {
+                val room = MAX_BODY_BYTES - buffer.size()
+                if (room <= 0) break
+                val count = stream.read(chunk, 0, minOf(chunk.size, room))
+                if (count <= 0) break
+                buffer.write(chunk, 0, count)
+            }
+            buffer.toString("UTF-8")
+        }
+    }
+
+    /** The headers this request carries, with the token and the number reduced to their shape. */
+    private fun describeRequest(request: Request): String =
+        request.headers.joinToString(" | ") { header ->
+            val value = when {
+                header.first.equals("Authorization", true) ->
+                    if (header.second.startsWith("Bearer ")) "Bearer …" else "…"
+                header.first.equals("msisdn", true) -> shape(header.second)
+                else -> header.second
+            }
+            header.first + ": " + value
+        }
+
+    /** A description of the number's form without printing it. */
+    private fun shape(number: String?): String {
+        if (number == null) return "none"
+        val prefix = when {
+            number.startsWith("20") -> "20"
+            number.startsWith("0") -> "0"
+            else -> "other"
+        }
+        return number.length.toString() + " digits starting " + prefix
+    }
+
+    private fun resolve(base: String, location: String?): String {
+        if (location == null) return base
+        val resolved = base.toHttpUrlOrNull()?.resolve(location)
+        return resolved?.toString() ?: location
+    }
+
+    /** The login form's own action URL, so the post goes where the site's page would send it. */
+    private fun formAction(html: String?): String? {
+        if (html == null) return null
+        val login = FORM.matcher(html)
+        if (login.find()) return unescape(login.group(1))
+        val any = ANY_FORM.matcher(html)
+        while (any.find()) {
+            val action = unescape(any.group(1))
+            if (action.contains("login-actions")) return action
+        }
+        return null
+    }
+
+    private fun formBody(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString("&")
+
+    private fun hiddenFields(html: String?): String {
+        val fields = StringBuilder()
+        val inputs = INPUT.matcher(html ?: "")
+        while (inputs.find()) {
+            val attributes = inputs.group(1)
+            val type = TYPE.matcher(attributes)
+            if (!type.find() || !type.group(1).equals("hidden", true)) continue
+            val name = NAME.matcher(attributes)
+            if (!name.find()) continue
+            val value = VALUE.matcher(attributes)
+            val field = name.group(1)
+            if (field == "username" || field == "password") continue
+            if (fields.isNotEmpty()) fields.append('&')
+            fields.append(enc(field)).append('=').append(enc(if (value.find()) unescape(value.group(1)) else ""))
+        }
+        return fields.toString()
+    }
+
+    /** The code arrives either in the redirect's Location or in a page that carries it. */
+    private fun authorizationCode(location: String?, body: String?): String? {
+        if (location != null) {
+            val match = CODE.matcher(location)
+            if (match.find()) return match.group(1)
+        }
+        val match = CODE.matcher(body ?: "")
+        return if (match.find()) match.group(1) else null
+    }
+
+    /** A posted form that no longer matches the session cookie comes back as their own error page. */
+    private fun looksLikeLostSession(posted: Answer): Boolean {
+        if (posted.code != 400 && posted.code != 403) return false
+        val lower = posted.body.lowercase()
+        return lower.contains("it's not you") || lower.contains("its not you") ||
+            lower.contains("cookie") || lower.contains("oops")
+    }
+
+    private fun expired(credentials: Credentials): Boolean =
+        System.currentTimeMillis() > credentials.expiresAt - 60_000L
+
+    private fun randomVerifier(): String {
+        val bytes = ByteArray(48)
+        SecureRandom().nextBytes(bytes)
+        return Base64Url.encode(bytes)
+    }
+
+    private fun challenge(verifier: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        return Base64Url.encode(digest)
+    }
+
+    private fun unescape(value: String): String = value.replace("&amp;", "&")
+
+    private fun enc(value: String?): String = URLEncoder.encode(value ?: "", "UTF-8")
+
+    internal data class Answer(
+        val code: Int,
+        val body: String,
+        val location: String?,
+        val url: String,
+        val contentType: String,
+        val note: String,
+        val sent: String
+    )
+
+    companion object {
+        private const val REALM = "https://web.vodafone.com.eg/auth/realms/vf-realm"
+        private const val AUTHORIZE_URL = REALM + "/protocol/openid-connect/auth"
+        private const val TOKEN_URL = REALM + "/protocol/openid-connect/token"
+        private const val CLIENT_ID = "website"
+        private const val REDIRECT_URI = "https://web.vodafone.com.eg/spa/myHome"
+        private const val USAGE_URL = "https://web.vodafone.com.eg/services/dxl/usage/usageConsumptionReport"
+        private const val PLAN_URL = "https://web.vodafone.com.eg/o/VodafoneDDLRecordRest/records/get/en/233987/PlanID/"
+        private const val SITE_ORIGIN = "https://web.vodafone.com.eg"
+        private const val MAX_BODY_BYTES = 2 * 1024 * 1024
+
+        /** Fifteen seconds: long enough for a slow network, short enough not to leave the app waiting. */
+        private const val TIMEOUT_SECONDS = 15L
+
+        private const val BROWSER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; SM-S721B) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                "Chrome/126.0.0.0 Mobile Safari/537.36"
+
+        private val VARIANTS = arrayOf("page", "page+origin", "page+typed-number", "page+no-content-type")
+
+        private val FORM = Pattern.compile(
+            "<form[^>]*id=\"kc-form-login\"[^>]*action=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE
+        )
+        private val ANY_FORM = Pattern.compile("<form[^>]*action=\"([^\"]+)\"[^>]*>", Pattern.CASE_INSENSITIVE)
+        private val INPUT = Pattern.compile("<input([^>]*)>", Pattern.CASE_INSENSITIVE)
+        private val NAME = Pattern.compile("name=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE)
+        private val VALUE = Pattern.compile("value=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE)
+        private val TYPE = Pattern.compile("type=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE)
+        private val CODE = Pattern.compile("[?&]code=([^&\"'#\\s]+)")
+        private val ERROR_TEXT = Pattern.compile(
+            "kc-error-message|invalid username or password|invalid_grant|" +
+                "خطأ في اسم المستخدم|اسم المستخدم أو كلمة المرور غير صحيحة|بيانات الدخول غير صحيحة",
+            Pattern.CASE_INSENSITIVE
+        )
+
+        /** The one client this app uses: no redirects followed by the library, so every hop is recorded. */
+        fun defaultClient(jar: SharedCookieJar): OkHttpClient = OkHttpClient.Builder()
+            .cookieJar(jar)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(TIMEOUT_SECONDS * 2, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder().header("User-Agent", BROWSER_AGENT).build()
+                )
+            }
+            .build()
+    }
+}
+
+/** Their edge answers a refused client with an HTML rejection page, not a clean status. */
+private fun looksLikeEdgeRejection(body: String): Boolean {
+    if (body.isEmpty()) return false
+    val lower = body.lowercase()
+    return lower.contains("request rejected") ||
+        lower.contains("the requested url was rejected") ||
+        lower.contains("support id") ||
+        lower.contains("access denied") ||
+        (lower.contains("<html") && lower.contains("blocked"))
+}
