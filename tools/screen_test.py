@@ -10,6 +10,9 @@ APP = 'io.github.stardust.myvodafone'
 EVIDENCE = Path('evidence')
 EVIDENCE.mkdir(exist_ok=True)
 APK = os.environ.get('APK_PATH', 'app/build/outputs/apk/debug/app-debug.apk')
+# Defects that are recorded and carried on past, so one run still collects every screen. The job
+# fails at the end when anything landed here.
+PROBLEMS = []
 
 
 def adb(*args, binary=False, timeout=40):
@@ -183,17 +186,41 @@ def theme_walk(name, night):
     # its header is checked.
     scroll_to_top()
     wait_for('إدارة الحساب')
-    # The plan button on the hero card opens the operator's own page inside the app; this is one of the
-    # taps that used to hand the page to Chrome. What the page does next is the thing under test, so
-    # the screen and the intents started right after the tap are kept as evidence.
+    problem = site_page(name)
+    if problem:
+        PROBLEMS.append(f'{name}: {problem}')
+
+
+def site_page(name):
+    """The operator's page must open and stay inside the app.
+
+    The plan button on the hero card is one of the taps that used to hand the page to Chrome. What the
+    page does next is the thing under test, so the screen and everything started right after the tap are
+    kept as evidence, and a page that leaves the app is recorded rather than thrown so the rest of the
+    walk is still captured.
+    """
     tab('الرئيسية')
     scroll_to_top()
     tap('إدارة الباقة')
     time.sleep(1.5)
     (EVIDENCE / f'{name}-09-site-open.xml').write_bytes(ET.tostring(tree(), encoding='utf-8'))
-    (EVIDENCE / f'{name}-09-site-intents.txt').write_text(
-        shell('logcat', '-d', '-v', 'brief', '-t', '300'))
     time.sleep(11)
+    started = shell('dumpsys', 'activity', 'activities') + shell('logcat', '-d', '-v', 'brief', '-t', '400')
+    (EVIDENCE / f'{name}-09-site-intents.txt').write_text(started)
+    for line in started.splitlines():
+        if 'android.intent.action.VIEW' in line or 'START u0' in line:
+            print('started: ' + line.strip(), flush=True)
+    focus = shell('dumpsys', 'window')
+    if not re.search(r'mCurrentFocus=.*' + re.escape(APP), focus):
+        print('the operator page left the app', flush=True)
+        # Put the app back where it was so the rest of the walk is still captured.
+        shell('am', 'force-stop', 'com.android.chrome')
+        shell('am', 'start', '-n', f'{APP}/.MainActivity')
+        time.sleep(1.5)
+        back()
+        scroll_to_top()
+        wait_for('الباقة الحالية')
+        return 'the operator page left the app for another app'
     # The site screen's own back control, whatever title the page ends up carrying.
     shot(f'{name}-09-site', 'رجوع', attribute='content-desc')
     tap('رجوع', attribute='content-desc')
@@ -201,6 +228,7 @@ def theme_walk(name, night):
     # the top before its header is checked.
     scroll_to_top()
     wait_for('الباقة الحالية')
+    return None
 
 
 def capture_plan_variant(name, variant):
@@ -323,6 +351,9 @@ def main():
         (EVIDENCE / 'crash.log').write_text(crash)
         if 'FATAL EXCEPTION' in crash:
             raise AssertionError('Android crash buffer is not empty')
+    if PROBLEMS:
+        (EVIDENCE / 'problems.txt').write_text('\n'.join(PROBLEMS) + '\n')
+        raise AssertionError('; '.join(PROBLEMS))
 
 
 if __name__ == '__main__':
