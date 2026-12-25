@@ -339,8 +339,9 @@ def widget(name):
                 pass
         time.sleep(2.0)
         (EVIDENCE / f'{name}-13c-preview.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
-        # The preview is held and dragged up onto the home screen.
-        shell('input', 'swipe', 412, 1150, 412, 600, 1500)
+        # The preview is held and dragged up onto the home screen: the hold is what the launcher
+        # needs before the move, so the gesture starts on the middle of the preview and takes its time.
+        shell('input', 'swipe', 412, 1350, 412, 700, 2500)
         time.sleep(3.0)
         (EVIDENCE / f'{name}-13d-placed.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
     shell('input', 'keyevent', '3')
