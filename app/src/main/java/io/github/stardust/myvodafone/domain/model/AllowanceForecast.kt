@@ -17,7 +17,12 @@ object AllowanceForecast {
     fun daysLeft(bucket: QuotaBucket): Int? {
         if (bucket.total <= 0.0 || bucket.used <= 0.0) return null
         if (bucket.daysToRenewal <= 0) return null
-        val elapsed = (CYCLE_DAYS - bucket.daysToRenewal).coerceAtLeast(1)
+        // The report never says when the bundle started, so the cycle is taken as 30 days and the
+        // days behind us are what has passed of it. A cycle that does not fit in those 30 days, or
+        // one day of it, is not a rate: two days' worth of spending divided by one day is noise, and
+        // "2 days left" beside "37 days to renewal" is worse than saying nothing.
+        val elapsed = CYCLE_DAYS - bucket.daysToRenewal
+        if (elapsed < 2) return null
         val perDay = bucket.used / elapsed
         if (perDay <= 0.0) return null
         // A bundle that will outlast its own cycle cannot cover more days than the cycle has left:

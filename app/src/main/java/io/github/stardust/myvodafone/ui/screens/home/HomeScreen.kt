@@ -193,7 +193,7 @@ private fun HeroCard(bucket: QuotaBucket, onManagePlan: () -> Unit) {
                     // The number alone inside the ring; the unit reads next to it, so a long figure
                     // cannot run out over the stroke.
                     Text(
-                        text = io.github.stardust.myvodafone.core.format.Numbers.whole(bucket.remaining),
+                        text = bucket.remainingNumber(),
                         style = MaterialTheme.typography.titleLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
