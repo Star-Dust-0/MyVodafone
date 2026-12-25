@@ -66,8 +66,10 @@ fun SignInScreen(
     failure: String?,
     diagnostics: String,
     showDiagnostics: Boolean,
+    rememberMe: Boolean,
     onSignIn: (phone: String, password: String, label: String) -> Unit,
-    onBrowserSignIn: () -> Unit,
+    onRememberMeChanged: (Boolean) -> Unit,
+    onBrowserSignIn: (phone: String) -> Unit,
     onForgotPassword: () -> Unit,
     onSignUp: () -> Unit,
     onToggleDiagnostics: () -> Unit
@@ -75,7 +77,6 @@ fun SignInScreen(
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
-    var rememberMe by remember { mutableStateOf(true) }
     var reveal by remember { mutableStateOf(false) }
     val passwordFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -160,7 +161,7 @@ fun SignInScreen(
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = rememberMe, onCheckedChange = { rememberMe = it })
+            Switch(checked = rememberMe, onCheckedChange = onRememberMeChanged)
             Spacer(Modifier.width(6.dp))
             Text("تذكرني", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.weight(1f))
@@ -213,7 +214,7 @@ fun SignInScreen(
         }
         Spacer(Modifier.height(10.dp))
         OutlinedButton(
-            onClick = onBrowserSignIn,
+            onClick = { onBrowserSignIn(phone.trim()) },
             enabled = !busy,
             modifier = Modifier
                 .fillMaxWidth()

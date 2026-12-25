@@ -41,6 +41,19 @@ class VodafoneApiClient @JvmOverloads constructor(
     private val client: OkHttpClient = defaultClient(cookieJar)
 ) : AccountSource {
 
+    /**
+     * The same client, with redirects followed by the library instead of by hand.
+     *
+     * <p>The sign-in hops have to be recorded one by one, so they stay on [client], which follows
+     * nothing. The token exchange and the two data calls only want the answer at the end of a chain,
+     * and they used to ask for that with a header nothing reads. This client shares the connection
+     * pool and the cookie jar, so a redirect cannot cost the session it was opened with.
+     */
+    internal val redirectClient: OkHttpClient = client.newBuilder()
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
     /** One request in the sign-in chain, kept so a failure can be reported precisely. */
     data class Step(val name: String, val status: Int, val url: String, val note: String) {
         fun render(): String = name + ": " + (if (status == 0) "no response" else status.toString()) +
@@ -389,31 +402,13 @@ class VodafoneApiClient @JvmOverloads constructor(
         headers: Map<String, String>?,
         followRedirects: Boolean
     ): Answer {
-        val parsed = url.toHttpUrlOrNull()
+        val request = requestOf(method, url, form, headers)
             ?: return Answer(0, "", null, url, "", "malformed URL", "")
-        val builder = Request.Builder().url(parsed)
-        for ((name, value) in headers ?: emptyMap()) builder.header(name, value)
-        if (!followRedirects) builder.header("X-No-Redirect", "1")
-        when (method) {
-            "GET" -> builder.get()
-            "POST" -> {
-                val body = form ?: ""
-                val fields = body.split('&').filter { it.isNotEmpty() }
-                val formBody = FormBody.Builder()
-                for (field in fields) {
-                    val equals = field.indexOf('=')
-                    val name = if (equals < 0) field else field.substring(0, equals)
-                    val value = if (equals < 0) "" else field.substring(equals + 1)
-                    formBody.add(name, value)
-                }
-                builder.post(formBody.build())
-            }
-            else -> builder.method(method, null)
-        }
-        val request = builder.build()
         val sent = describeRequest(request)
+        // The hop-by-hop reader needs every answer, so it stays on the client that follows nothing.
+        val engine = if (followRedirects) redirectClient else client
         return try {
-            client.newCall(request).execute().use { response ->
+            engine.newCall(request).execute().use { response ->
                 Answer(
                     code = response.code,
                     body = readBody(response),
@@ -427,6 +422,29 @@ class VodafoneApiClient @JvmOverloads constructor(
         } catch (offline: IOException) {
             Answer(0, "", null, url, "", offline.javaClass.simpleName, "")
         }
+    }
+
+    /**
+     * One request, built apart from the call so a test can read exactly what would go on the wire.
+     *
+     * <p>Nothing here adds a header the site does not use: the old `X-No-Redirect` was read by no
+     * one, and following redirects is a property of the client that runs the call, not of a header.
+     */
+    internal fun requestOf(
+        method: String,
+        url: String,
+        form: String?,
+        headers: Map<String, String>?
+    ): Request? {
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        val builder = Request.Builder().url(parsed)
+        for ((name, value) in headers ?: emptyMap()) builder.header(name, value)
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(formBodyOf(form ?: ""))
+            else -> builder.method(method, null)
+        }
+        return builder.build()
     }
 
     private fun readBody(response: Response): String {
@@ -505,8 +523,6 @@ class VodafoneApiClient @JvmOverloads constructor(
         return Base64Url.encode(digest)
     }
 
-    private fun enc(value: String?): String = URLEncoder.encode(value ?: "", "UTF-8")
-
     internal data class Answer(
         val code: Int,
         val body: String,
@@ -518,6 +534,28 @@ class VodafoneApiClient @JvmOverloads constructor(
     )
 
     companion object {
+        /**
+         * The form body for text this class built with [enc].
+         *
+         * <p>The values are percent-encoded once, when the form text is built, so they go in through
+         * `addEncoded`: `add` would encode the percent signs a second time (`@` -> `%40` -> `%2540`)
+         * and the identity service would then compare a corrupted password and a corrupted
+         * `redirect_uri` against the real ones and refuse a correct sign-in.
+         */
+        internal fun formBodyOf(form: String): FormBody {
+            val body = FormBody.Builder()
+            for (field in form.split('&').filter { it.isNotEmpty() }) {
+                val equals = field.indexOf('=')
+                val name = if (equals < 0) field else field.substring(0, equals)
+                val value = if (equals < 0) "" else field.substring(equals + 1)
+                body.addEncoded(name, value)
+            }
+            return body.build()
+        }
+
+        /** Percent-encodes one value exactly once; every form and query string is built with it. */
+        internal fun enc(value: String?): String = URLEncoder.encode(value ?: "", "UTF-8")
+
         private const val REALM = "https://web.vodafone.com.eg/auth/realms/vf-realm"
         private const val AUTHORIZE_URL = REALM + "/protocol/openid-connect/auth"
         private const val TOKEN_URL = REALM + "/protocol/openid-connect/token"

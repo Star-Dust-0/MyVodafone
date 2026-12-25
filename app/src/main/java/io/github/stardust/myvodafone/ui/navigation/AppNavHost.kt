@@ -21,8 +21,11 @@ import io.github.stardust.myvodafone.BuildConfig
 import io.github.stardust.myvodafone.core.format.LoginMessages
 import io.github.stardust.myvodafone.core.format.PhoneNumbers
 import io.github.stardust.myvodafone.ui.DashboardViewModel
+import io.github.stardust.myvodafone.ui.components.AboutDialog
 import io.github.stardust.myvodafone.ui.components.DashboardShimmer
 import io.github.stardust.myvodafone.ui.components.LineSwitcherSheet
+import io.github.stardust.myvodafone.ui.components.PrivacyDialog
+import io.github.stardust.myvodafone.ui.components.RecoveryScreen
 import io.github.stardust.myvodafone.ui.screens.home.HomeScreen
 import io.github.stardust.myvodafone.ui.screens.more.MoreScreen
 import io.github.stardust.myvodafone.ui.screens.plan.PlanScreen
@@ -69,7 +72,10 @@ fun AppNavHost(viewModel: DashboardViewModel) {
     val nav = rememberNavController()
     val context = LocalContext.current
     var browserSignIn by remember { mutableStateOf(false) }
+    var browserPhone by remember { mutableStateOf("") }
     var switchLines by remember { mutableStateOf(false) }
+    var showPrivacy by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
 
     fun openSite(url: String, title: String) {
         nav.navigate(Routes.site(url, title))
@@ -86,10 +92,17 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     failure = LoginMessages.of(state.failure),
                     diagnostics = state.diagnostics,
                     showDiagnostics = state.showDiagnostics,
+                    rememberMe = preferences.remember,
                     onSignIn = { phone, password, label ->
                         viewModel.signIn(phone, password, label)
                     },
-                    onBrowserSignIn = { browserSignIn = true },
+                    onRememberMeChanged = preferences::updateRemember,
+                    onBrowserSignIn = { phone ->
+                        // The page signs in to the number typed here; without it the captured session
+                        // had no line to belong to.
+                        browserPhone = phone
+                        browserSignIn = true
+                    },
                     onForgotPassword = { openSite(SitePages.PORTAL, "نسيت كلمة المرور؟") },
                     onSignUp = { openSite(SitePages.PORTAL, "تسجيل حساب جديد") },
                     onToggleDiagnostics = viewModel::toggleDiagnostics
@@ -106,10 +119,25 @@ fun AppNavHost(viewModel: DashboardViewModel) {
 
             composable(Routes.DASHBOARD) {
                 val account = state.account
-                if (account == null) {
-                    DashboardShimmer()
-                } else {
-                    DashboardScaffold(
+                when {
+                    account == null && state.busy -> DashboardShimmer()
+                    // No reading and none coming: say why, and offer the two ways forward.
+                    account == null -> RecoveryScreen(
+                        message = LoginMessages.of(state.failure) ?: "مش قادرين نعرض بياناتك دلوقتي.",
+                        busy = state.busy,
+                        onRetry = {
+                            if (state.lines.isEmpty()) {
+                                nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
+                            } else {
+                                viewModel.refresh()
+                            }
+                        },
+                        onSignOut = {
+                            viewModel.signOut()
+                            nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
+                        }
+                    )
+                    else -> DashboardScaffold(
                         home = { insets ->
                             HomeScreen(
                                 account = account,
@@ -175,8 +203,8 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 onPinWidget = if (io.github.stardust.myvodafone.BuildConfig.DEBUG) {
                                     { WidgetPin.request(context) }
                                 } else null,
-                                onPrivacy = { openSite(SitePages.PORTAL, "المساعدة والخصوصية") },
-                                onAbout = { openSite(SitePages.PORTAL, "عن التطبيق") },
+                                onPrivacy = { showPrivacy = true },
+                                onAbout = { showAbout = true },
                                 onSignOut = {
                                     viewModel.signOut()
                                     nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
@@ -210,7 +238,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
 
         if (browserSignIn) {
             BrowserSignInDialog(
-                phone = state.lines.firstOrNull()?.phone ?: "",
+                phone = browserPhone.ifBlank { state.lines.firstOrNull()?.phone ?: "" },
                 onAccount = { account ->
                     browserSignIn = false
                     viewModel.adoptReading(account)
@@ -222,6 +250,9 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                 onDismiss = { browserSignIn = false }
             )
         }
+
+        if (showPrivacy) PrivacyDialog(onDismiss = { showPrivacy = false })
+        if (showAbout) AboutDialog(version = BuildConfig.VERSION_NAME, onDismiss = { showAbout = false })
 
         if (switchLines) {
             LineSwitcherSheet(

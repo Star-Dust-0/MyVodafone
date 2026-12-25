@@ -1,5 +1,31 @@
 # Release notes
 
+## 2.0.1
+
+The sign-in, the sign-in through the operator's own page, and what the screens say when a read fails.
+
+- **A password with a symbol signs in.** The form the app posts was percent-encoded twice, so a typed
+  `@` reached the identity service as `%40` and the same password that was typed came back as a wrong
+  one; the redirect address was doubled the same way. Each value goes out exactly once now, and the
+  login and token bodies are asserted as a round trip in the unit tests.
+- **A redirect is followed by the client, not requested in a header.** The `X-No-Redirect` header
+  nothing reads is gone, and the token exchange and the two data calls run on a client that follows
+  redirects over the same connection pool and the same cookie jar.
+- **A sign-in on the operator's own page moves the app on.** That reading never counted as a
+  completed sign-in, so the dialog closed and the sign-in screen stayed behind it. It counts now, and
+  the line type the reading settled on is written back to the saved line.
+- **The page sign-in saves its line under the real number.** The number comes from what was typed,
+  the token's own claim, or the number the report was asked for, with `201…` and `01…` folded into
+  one shape, and a capture with no number is not saved as a line with an empty id.
+- **"تذكرني" is a real switch.** It was local state nothing read. It reads and writes the saved
+  preference now, and a sign-in that is not kept still refreshes for as long as the app stays open.
+  The first reading after a sign-in fills the history and the widget straight away.
+- **A first load that failed says why.** The dashboard drew the shimmer for that state as well, with
+  nothing coming; it shows the reason, "جرّب تاني" and "تسجيل الخروج" instead.
+- **Privacy and About are the app's own.** Both opened the operator's portal, which is a page about
+  their services; they are dialogs now: where the credentials go, that the password is never stored,
+  that the session is sealed with the device key, and this build's version.
+
 ## 2.0.0
 
 The same app, rebuilt on Kotlin, Jetpack Compose and Material 3, with the parts that were missing.
