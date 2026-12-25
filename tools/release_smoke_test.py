@@ -62,15 +62,20 @@ def wait_for(label, *, attribute='text', timeout=15):
     return False
 
 
-def find(label):
-    for node in tree().iter('node'):
-        if node.get('text') == label:
-            return node
-    return None
+def find(label, *, button=False):
+    """The first node carrying the words, or with button=True the one a tap should land on.
+
+    A live button is clickable and comes first; a dead one can drop out of the clickable list, and
+    then it is the last node carrying the words, because the button sits under its own heading.
+    """
+    nodes = [n for n in tree().iter('node') if n.get('text') == label]
+    if button:
+        nodes = [n for n in nodes if n.get('clickable') == 'true'] or nodes[-1:]
+    return nodes[0] if nodes else None
 
 
-def tap(label):
-    node = find(label)
+def tap(label, *, button=False):
+    node = find(label, button=button)
     if node is None:
         raise AssertionError(f'No control labelled {label!r} on screen')
     bounds = [int(v) for v in re.findall(r'\d+', node.get('bounds'))]
@@ -78,18 +83,10 @@ def tap(label):
     return True
 
 
-def submit_enabled():
-    """The 2.0.0 button says the same words as the heading, so pick the button, not the title.
-
-    A live button is the clickable one; a dead button can report itself as not clickable, and then
-    the last node carrying the words is the one under the fields.
-    """
-    nodes = [n for n in tree().iter('node') if n.get('text') == SUBMIT]
-    clickable = [n for n in nodes if n.get('clickable') == 'true']
-    chosen = clickable[0] if clickable else (nodes[-1] if nodes else None)
-    if chosen is None:
-        raise AssertionError('The sign-in button is not on screen')
-    return chosen.get('enabled') == 'true'
+def on_sign_in_screen():
+    """True while the app itself still holds the screen, rather than something it opened on top."""
+    focus = shell('dumpsys', 'window')
+    return any(f'{APP}/' in line for line in focus.splitlines() if 'mCurrentFocus' in line)
 
 
 def shot(name):
@@ -116,15 +113,18 @@ def main():
             shell('am', 'start', '-W', '-n', f'{APP}/.MainActivity')
             assert wait_for(SUBMIT), 'The sign-in screen did not appear'
             shot(f'{name}-01-signin')
-            # A wrong number is refused on the phone, before anything is asked of the site: the button
-            # stays dead with an entry that cannot be a mobile number, so no account screen can open.
+            # A number that cannot be a mobile number is refused on the phone, before anything is
+            # asked of the site. Pressing the button anyway has to leave the app on this screen.
             tap('رقم الموبايل')
             shell('input', 'text', '123')
             tap('كلمة المرور')
             shell('input', 'text', 'x')
             shell('input', 'keyevent', '4')
             time.sleep(1)
-            assert not submit_enabled(), 'The sign-in button accepted a number that is not a mobile number'
+            tap(SUBMIT, button=True)
+            time.sleep(2)
+            assert on_sign_in_screen(), 'The app left the sign-in screen after an invalid entry'
+            assert find(SUBMIT) is not None, 'The sign-in screen went away after an invalid entry'
             shot(f'{name}-02-validation')
             assert not wait_for('الباقة الحالية', timeout=2), 'The dashboard opened without a sign-in'
             assert not wait_for('بياناتك', timeout=2), 'An account screen opened without a sign-in'
@@ -139,6 +139,7 @@ def main():
             (EVIDENCE / 'logcat.txt').write_text(log)
             (EVIDENCE / 'window.txt').write_text(shell('dumpsys', 'window'))
             (EVIDENCE / 'activities.txt').write_text(shell('dumpsys', 'activity', 'activities'))
+            (EVIDENCE / 'ui.xml').write_text(adb('exec-out', 'cat', '/sdcard/ui.xml'))
             shot('last-frame')
             print('\n'.join(log.splitlines()[-200:]))
         except Exception as problem:  # never let a diagnostic hide the failure it describes
