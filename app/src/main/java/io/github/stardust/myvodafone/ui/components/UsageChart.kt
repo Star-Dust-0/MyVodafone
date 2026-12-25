@@ -66,8 +66,10 @@ fun UsageChart(
             }
         }
         Spacer(Modifier.height(6.dp))
+        // The row lays its children out right to left, and the bars put the newest day on the right
+        // edge, so the days are given newest first for the labels to sit under their own bars.
         Row(modifier = Modifier.fillMaxWidth()) {
-            for (point in points) {
+            for (point in points.reversed()) {
                 Text(
                     text = dayLabel(point.dateIso),
                     modifier = Modifier.weight(1f),
