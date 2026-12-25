@@ -129,7 +129,10 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                             PlanScreen(
                                 account = account,
                                 onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") },
-                                insets = insets
+                                insets = insets,
+                                history = state.usage,
+                                average = state.usageAverage,
+                                unit = state.usageBucket?.unit
                             )
                         },
                         services = { insets ->
@@ -150,6 +153,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 themeMode = preferences.themeMode.collectAsStateWithLifecycle().value,
                                 dynamicColor = preferences.dynamicColor,
                                 autoRefresh = preferences.autoRefresh,
+                                notifications = preferences.notifications,
                                 diagnostics = state.diagnostics,
                                 version = BuildConfig.VERSION_NAME,
                                 onRefresh = viewModel::refresh,
@@ -163,6 +167,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 onThemeMode = preferences::setThemeMode,
                                 onDynamicColor = preferences::updateDynamicColor,
                                 onAutoRefresh = preferences::updateAutoRefresh,
+                                onNotifications = preferences::updateNotifications,
                                 onPrivacy = { openSite(SitePages.PORTAL, "المساعدة والخصوصية") },
                                 onAbout = { openSite(SitePages.PORTAL, "عن التطبيق") },
                                 onSignOut = {

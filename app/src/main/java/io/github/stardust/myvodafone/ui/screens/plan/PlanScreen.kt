@@ -22,7 +22,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.stardust.myvodafone.core.format.DataUnit
+import io.github.stardust.myvodafone.core.format.Numbers
 import io.github.stardust.myvodafone.core.theme.VfTheme
+import io.github.stardust.myvodafone.data.local.history.DailyUsage
 import io.github.stardust.myvodafone.domain.model.AccountSnapshot
 import io.github.stardust.myvodafone.domain.model.ConsumptionCounter
 import io.github.stardust.myvodafone.domain.model.QuotaBucket
@@ -31,6 +34,7 @@ import io.github.stardust.myvodafone.ui.components.ListRow
 import io.github.stardust.myvodafone.ui.components.RowDivider
 import io.github.stardust.myvodafone.ui.components.SectionTitle
 import io.github.stardust.myvodafone.ui.components.StatusBadge
+import io.github.stardust.myvodafone.ui.components.UsageChart
 import io.github.stardust.myvodafone.ui.components.VfCard
 
 /**
@@ -44,7 +48,10 @@ import io.github.stardust.myvodafone.ui.components.VfCard
 fun PlanScreen(
     account: AccountSnapshot,
     onManagePlan: () -> Unit,
-    insets: PaddingValues = PaddingValues(0.dp)
+    insets: PaddingValues = PaddingValues(0.dp),
+    history: List<DailyUsage> = emptyList(),
+    average: Double? = null,
+    unit: DataUnit? = null
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -76,6 +83,10 @@ fun PlanScreen(
                 AllowanceCard(bucket)
             }
         }
+        if (history.isNotEmpty() && unit != null) {
+            item { SectionTitle("استهلاكك آخر ٧ أيام") }
+            item { UsageHistoryCard(history, average, unit) }
+        }
         if (account.counters.isNotEmpty()) {
             item { SectionTitle("تفصيل الاستهلاك") }
             item {
@@ -105,6 +116,22 @@ fun PlanScreen(
             FilledTonalButton(onClick = onManagePlan, modifier = Modifier.fillMaxWidth()) {
                 Text("إدارة الباقة على موقع ڤودافون")
             }
+        }
+    }
+}
+
+/** The last week of readings as bars, with the daily average the forecast is built on. */
+@Composable
+private fun UsageHistoryCard(points: List<DailyUsage>, average: Double?, unit: DataUnit) {
+    VfCard {
+        Column(Modifier.padding(18.dp)) {
+            Text(
+                text = if (average == null) "لسه بنجمع أرقام الأيام اللي فاتت"
+                else "بتستهلك " + Numbers.amount(average, unit) + " في اليوم في المتوسط",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Spacer(Modifier.height(14.dp))
+            UsageChart(points = points, unit = unit)
         }
     }
 }

@@ -38,6 +38,10 @@ class SettingsRepository(private val storage: Storage) {
     var autoRefresh by mutableStateOf(true)
         private set
 
+    /** Whether the app may say the two warnings: the allowance is nearly gone, the renewal is near. */
+    var notifications by mutableStateOf(true)
+        private set
+
     init {
         _themeMode.value = when (storage.read(KEY_THEME)) {
             AppThemeMode.LIGHT.name -> AppThemeMode.LIGHT
@@ -47,6 +51,7 @@ class SettingsRepository(private val storage: Storage) {
         dynamicColor = storage.read(KEY_DYNAMIC) == "true"
         remember = storage.read(KEY_REMEMBER) != "false"
         autoRefresh = storage.read(KEY_AUTO_REFRESH) != "false"
+        notifications = storage.read(KEY_NOTIFICATIONS) != "false"
     }
 
     fun setThemeMode(mode: AppThemeMode) {
@@ -69,12 +74,18 @@ class SettingsRepository(private val storage: Storage) {
         storage.write(KEY_AUTO_REFRESH, enabled.toString())
     }
 
+    fun updateNotifications(enabled: Boolean) {
+        notifications = enabled
+        storage.write(KEY_NOTIFICATIONS, enabled.toString())
+    }
+
     companion object {
         private const val PREFS = "settings"
         private const val KEY_THEME = "theme-mode"
         private const val KEY_DYNAMIC = "dynamic-color"
         private const val KEY_REMEMBER = "remember"
         private const val KEY_AUTO_REFRESH = "auto-refresh"
+        private const val KEY_NOTIFICATIONS = "notifications"
 
         @JvmStatic
         fun forContext(context: Context): SettingsRepository {

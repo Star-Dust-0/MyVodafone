@@ -82,6 +82,8 @@ fun MoreScreen(
     onThemeMode: (AppThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onAutoRefresh: (Boolean) -> Unit,
+    notifications: Boolean,
+    onNotifications: (Boolean) -> Unit,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
     onSignOut: () -> Unit,
@@ -184,6 +186,21 @@ fun MoreScreen(
                         )
                     }
                     Switch(checked = autoRefresh, onCheckedChange = onAutoRefresh)
+                }
+                RowDivider()
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("تنبيهات الباقة", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "تنبيه قبل ما الباقة تخلص وقبل التجديد",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VfTheme.colors.weak
+                        )
+                    }
+                    Switch(checked = notifications, onCheckedChange = onNotifications)
                 }
             }
         }

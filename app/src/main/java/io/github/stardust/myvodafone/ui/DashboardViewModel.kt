@@ -8,11 +8,17 @@ import io.github.stardust.myvodafone.DemoData
 import io.github.stardust.myvodafone.data.Credentials
 import io.github.stardust.myvodafone.data.LoginError
 import io.github.stardust.myvodafone.data.local.AccountCache
+import io.github.stardust.myvodafone.data.local.WidgetSnapshot
+import io.github.stardust.myvodafone.data.local.WidgetStore
+import io.github.stardust.myvodafone.data.local.history.DailyUsage
+import io.github.stardust.myvodafone.data.local.history.UsageHistoryRepository
+import io.github.stardust.myvodafone.data.local.history.UsageStats
 import io.github.stardust.myvodafone.data.remote.VodafoneApiClient
 import io.github.stardust.myvodafone.data.repository.AccountRepository
 import io.github.stardust.myvodafone.data.settings.SettingsRepository
 import io.github.stardust.myvodafone.domain.model.AccountSnapshot
 import io.github.stardust.myvodafone.domain.model.LineType
+import io.github.stardust.myvodafone.domain.model.QuotaBucket
 import io.github.stardust.myvodafone.domain.model.SavedLine
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +44,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val diagnostics: String = "",
         val showDiagnostics: Boolean = false,
         /** How many sign-ins have completed in this process, so the sign-in screen knows to move on. */
-        val signInCount: Int = 0
+        val signInCount: Int = 0,
+        /** What the line spent on each of the last days, for the chart on the plan tab. */
+        val usage: List<DailyUsage> = emptyList(),
+        /** The mean of those days, or null while there is nothing to average. */
+        val usageAverage: Double? = null,
+        /** The allowance the history belongs to, so the chart is drawn in the right unit. */
+        val usageBucket: QuotaBucket? = null
     ) {
         val signedIn: Boolean get() = account != null || lines.isNotEmpty()
         val lineLabel: String get() = lines.firstOrNull { it.id == activeLineId }?.label ?: "خطي"
@@ -50,6 +62,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private val settings: SettingsRepository = SettingsRepository.forContext(application)
     private val store: MultiSessionStore = MultiSessionStore.forContext(application)
     private val cache: AccountCache = AccountCache.forContext(application)
+    private val history: UsageHistoryRepository = UsageHistoryRepository.forContext(application)
+    private val widgets: WidgetStore = WidgetStore.forContext(application)
     private val api = VodafoneApiClient()
     private val repository = AccountRepository(api, viewModelScope)
 
@@ -63,7 +77,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         )
         if (DemoData.enabled()) {
             // Debug builds only: the screens are exercised on an emulator without a real line.
-            _state.value = UiState(account = DemoData.account(), firstLoad = false)
+            val account = DemoData.account()
+            _state.value = UiState(account = account, firstLoad = false)
+            keep(account)
         } else {
             val snapshot = store.load()
             val cached = cache.load()
@@ -73,6 +89,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 activeLineId = snapshot.activeLineId,
                 firstLoad = cached == null
             )
+            keep(cached)
             if (snapshot.lines.isNotEmpty()) refresh()
         }
     }
@@ -155,6 +172,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 firstLoad = false,
                 failure = null
             )
+            keep(account)
         }
     }
 
@@ -193,6 +211,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun adoptReading(account: AccountSnapshot) {
         cache.save(account)
         _state.value = _state.value.copy(account = account, busy = false, firstLoad = false, failure = null)
+        keep(account)
     }
 
     fun toggleDiagnostics() {
@@ -218,6 +237,33 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private fun activeLine(): SavedLine? {
         val current = _state.value
         return current.lines.firstOrNull { it.id == current.activeLineId } ?: current.lines.firstOrNull()
+    }
+
+    /**
+     * Keeps what a reading says: today's figures in the history, the chart that comes from it, and the
+     * copy a widget draws. Called for every reading that reaches the screens, from the cache on launch
+     * and from a refresh afterwards.
+     */
+    private fun keep(account: AccountSnapshot?) {
+        if (account == null) return
+        val lineId = _state.value.activeLineId ?: account.phone
+        widgets.save(lineId, WidgetSnapshot.of(_state.value.lineLabel, account))
+        viewModelScope.launch {
+            runCatching { history.record(lineId, account) }
+            val bucket = account.primaryBucket() ?: return@launch
+            var points = runCatching { history.daily(lineId, bucket.type) }.getOrDefault(emptyList())
+            if (points.isEmpty() && DemoData.enabled()) {
+                // Debug builds only: the emulator has one day of readings, so a week is seeded for the
+                // chart to have something to draw. Nothing like this runs in a release build.
+                runCatching { history.seedDemoWeek(lineId, bucket) }
+                points = runCatching { history.daily(lineId, bucket.type) }.getOrDefault(emptyList())
+            }
+            _state.value = _state.value.copy(
+                usage = points,
+                usageAverage = UsageStats.average(points),
+                usageBucket = bucket
+            )
+        }
     }
 
     private fun credentialsOf(line: SavedLine) =
