@@ -94,7 +94,7 @@ object DashboardParser {
             var days = 0
             val validFor = remainingValue.optJSONObject("validFor")
             if (validFor != null) {
-                val end = RenewalDateParser.parse(validFor.optString("endDateTime", null))
+                val end = RenewalDateParser.parse(validFor.optString("endDateTime", ""))
                 if (end != null) {
                     renewal = RenewalDateParser.format(end)
                     days = RenewalDateParser.daysUntil(end)
