@@ -35,7 +35,7 @@ import java.util.regex.Pattern
  * Nothing here logs the password or a token: the diagnostics keep statuses, URLs with their values
  * masked, and the shape of the headers that were sent.
  */
-class VodafoneApiClient(
+class VodafoneApiClient @JvmOverloads constructor(
     private val cookieJar: SharedCookieJar = SharedCookieJar(),
     private val planVersion: String? = null,
     private val client: OkHttpClient = defaultClient(cookieJar)
@@ -93,7 +93,7 @@ class VodafoneApiClient(
                 if (note.isNotEmpty()) note.append(", ")
                 note.append("redirect")
             }
-            if (looksLikeEdgeRejection(response.body)) {
+            if (SignInForm.looksLikeEdgeRejection(response.body)) {
                 if (note.isNotEmpty()) note.append(", ")
                 note.append("edge rejection page")
             }
@@ -159,7 +159,7 @@ class VodafoneApiClient(
 
             val login = follow("GET", authorize, null, null, diagnostics, "authorize")
             if (login.code == 0) return@withContext Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
-            if (login.code == 555 || login.code == 403 || looksLikeEdgeRejection(login.body)) {
+            if (login.code == 555 || login.code == 403 || SignInForm.looksLikeEdgeRejection(login.body)) {
                 diagnostics.blocked = true
                 return@withContext Outcome(error = LoginError.BLOCKED, diagnostics = diagnostics)
             }
@@ -182,7 +182,7 @@ class VodafoneApiClient(
             val posted = send("POST", action, form, null, false)
             diagnostics.add("form post", posted)
             if (posted.code == 0) return@withContext Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
-            if (posted.code == 555 || posted.code == 403 || looksLikeEdgeRejection(posted.body)) {
+            if (posted.code == 555 || posted.code == 403 || SignInForm.looksLikeEdgeRejection(posted.body)) {
                 diagnostics.blocked = true
                 return@withContext Outcome(error = LoginError.BLOCKED, diagnostics = diagnostics)
             }
@@ -289,7 +289,7 @@ class VodafoneApiClient(
             diagnostics.add("usage report ($variant)", usage)
             diagnostics.addNote("request headers", usage.sent)
             diagnostics.addNote("msisdn", shape(number))
-            if (usage.code != 555 && usage.code != 403 && !looksLikeEdgeRejection(usage.body)) return usage
+            if (usage.code != 555 && usage.code != 403 && !SignInForm.looksLikeEdgeRejection(usage.body)) return usage
             if (index == VARIANTS.size - 1) {
                 diagnostics.blocked = true
                 return usage
@@ -470,48 +470,14 @@ class VodafoneApiClient(
         return resolved?.toString() ?: location
     }
 
-    /** The login form's own action URL, so the post goes where the site's page would send it. */
-    private fun formAction(html: String?): String? {
-        if (html == null) return null
-        val login = FORM.matcher(html)
-        if (login.find()) return unescape(login.group(1))
-        val any = ANY_FORM.matcher(html)
-        while (any.find()) {
-            val action = unescape(any.group(1))
-            if (action.contains("login-actions")) return action
-        }
-        return null
-    }
+    private fun formAction(html: String?): String? = SignInForm.formAction(html)
 
     private fun formBody(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString("&")
 
-    private fun hiddenFields(html: String?): String {
-        val fields = StringBuilder()
-        val inputs = INPUT.matcher(html ?: "")
-        while (inputs.find()) {
-            val attributes = inputs.group(1)
-            val type = TYPE.matcher(attributes)
-            if (!type.find() || !type.group(1).equals("hidden", true)) continue
-            val name = NAME.matcher(attributes)
-            if (!name.find()) continue
-            val value = VALUE.matcher(attributes)
-            val field = name.group(1)
-            if (field == "username" || field == "password") continue
-            if (fields.isNotEmpty()) fields.append('&')
-            fields.append(enc(field)).append('=').append(enc(if (value.find()) unescape(value.group(1)) else ""))
-        }
-        return fields.toString()
-    }
+    private fun hiddenFields(html: String?): String = SignInForm.hiddenFields(html)
 
-    /** The code arrives either in the redirect's Location or in a page that carries it. */
-    private fun authorizationCode(location: String?, body: String?): String? {
-        if (location != null) {
-            val match = CODE.matcher(location)
-            if (match.find()) return match.group(1)
-        }
-        val match = CODE.matcher(body ?: "")
-        return if (match.find()) match.group(1) else null
-    }
+    private fun authorizationCode(location: String?, body: String?): String? =
+        SignInForm.authorizationCode(location, body)
 
     /** A posted form that no longer matches the session cookie comes back as their own error page. */
     private fun looksLikeLostSession(posted: Answer): Boolean {
@@ -534,8 +500,6 @@ class VodafoneApiClient(
         val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
         return Base64Url.encode(digest)
     }
-
-    private fun unescape(value: String): String = value.replace("&amp;", "&")
 
     private fun enc(value: String?): String = URLEncoder.encode(value ?: "", "UTF-8")
 
@@ -569,9 +533,6 @@ class VodafoneApiClient(
 
         private val VARIANTS = arrayOf("page", "page+origin", "page+typed-number", "page+no-content-type")
 
-        private val FORM = Pattern.compile(
-            "<form[^>]*id=\"kc-form-login\"[^>]*action=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE
-        )
         private val ANY_FORM = Pattern.compile("<form[^>]*action=\"([^\"]+)\"[^>]*>", Pattern.CASE_INSENSITIVE)
         private val INPUT = Pattern.compile("<input([^>]*)>", Pattern.CASE_INSENSITIVE)
         private val NAME = Pattern.compile("name=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE)
@@ -602,13 +563,3 @@ class VodafoneApiClient(
     }
 }
 
-/** Their edge answers a refused client with an HTML rejection page, not a clean status. */
-private fun looksLikeEdgeRejection(body: String): Boolean {
-    if (body.isEmpty()) return false
-    val lower = body.lowercase()
-    return lower.contains("request rejected") ||
-        lower.contains("the requested url was rejected") ||
-        lower.contains("support id") ||
-        lower.contains("access denied") ||
-        (lower.contains("<html") && lower.contains("blocked"))
-}

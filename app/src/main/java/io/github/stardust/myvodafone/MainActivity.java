@@ -35,7 +35,9 @@ import io.github.stardust.myvodafone.domain.model.AccountSnapshot;
 import io.github.stardust.myvodafone.data.Credentials;
 import io.github.stardust.myvodafone.data.LoginError;
 import io.github.stardust.myvodafone.data.SessionCookies;
-import io.github.stardust.myvodafone.data.SessionStore;
+import io.github.stardust.myvodafone.core.security.MultiSessionStore;
+import io.github.stardust.myvodafone.domain.model.LineType;
+import io.github.stardust.myvodafone.domain.model.SavedLine;
 import io.github.stardust.myvodafone.data.VodafoneClient;
 import io.github.stardust.myvodafone.ui.HomeScreen;
 import io.github.stardust.myvodafone.ui.MoreScreen;
@@ -73,7 +75,7 @@ public final class MainActivity extends Activity
     private final int[] scrollOffsets = new int[TABS.length];
     private ScrollView pageScroll;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private SessionStore sessions;
+    private MultiSessionStore sessions;
     private AccountCache cache;
     private VodafoneClient client;
     private AccountSnapshot account;
@@ -116,10 +118,17 @@ public final class MainActivity extends Activity
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         // Debug builds only: a fixture variant can be chosen when launching, for the screen test.
         DemoData.useVariant(getIntent() == null ? null : getIntent().getStringExtra("demo_variant"));
-        sessions = new SessionStore(this);
+        sessions = MultiSessionStore.forContext(this);
+        // v1.0.4 kept one session in its own preference file; carry it over so nobody signs in again.
+        sessions.migrateFromV1IfNeeded(
+                () -> MultiSessionStore.legacyPayload(this),
+                () -> {
+                    MultiSessionStore.forgetLegacy(this);
+                    return kotlin.Unit.INSTANCE;
+                });
         cache = AccountCache.forContext(this);
         client = new VodafoneClient();
-        Credentials restored = saved == null ? sessions.load() : null;
+        Credentials restored = saved == null ? savedSession() : null;
         if (restored != null) {
             credentials = restored;
             phoneValue = restored.phone;
@@ -618,7 +627,7 @@ public final class MainActivity extends Activity
                     account = result.account;
                     credentials = result.credentials;
                     passwordValue = "";
-                    if (remember) sessions.save(result.credentials);
+                    if (remember) saveSession(result.credentials);
                     else sessions.clear();
                     cache.save(result.account);
                     tab = 0;
@@ -648,7 +657,7 @@ public final class MainActivity extends Activity
             show(Screen.DASHBOARD);
             return;
         }
-        Credentials session = credentials != null ? credentials : sessions.load();
+        Credentials session = credentials != null ? credentials : savedSession();
         if (session == null) {
             show(Screen.SIGN_IN);
             return;
@@ -667,7 +676,7 @@ public final class MainActivity extends Activity
                 if (result.ok()) {
                     account = result.account;
                     credentials = result.credentials;
-                    if (remember) sessions.save(result.credentials);
+                    if (remember) saveSession(result.credentials);
                     cache.save(result.account);
                     show(Screen.DASHBOARD);
                     return;
@@ -739,6 +748,31 @@ public final class MainActivity extends Activity
                 .show();
     }
 
+    /** The session to refresh with: the one in memory, otherwise the line the store holds. */
+    private Credentials savedSession() {
+        SavedLine line = sessions.active();
+        if (line == null) return null;
+        return new Credentials(line.getPhone(), line.getAccessToken(), line.getRefreshToken(), line.getExpiresAt());
+    }
+
+    /** Keeps a session so the next launch refreshes instead of asking for the password again. */
+    private void saveSession(Credentials fresh) {
+        if (fresh == null) {
+            sessions.clear();
+            return;
+        }
+        SavedLine current = sessions.active();
+        sessions.saveLine(new SavedLine(
+                fresh.phone,
+                current == null ? "خطي" : current.getLabel(),
+                fresh.phone,
+                fresh.accessToken,
+                fresh.refreshToken,
+                fresh.expiresAt,
+                current == null ? LineType.FLEX : current.getLineType(),
+                System.currentTimeMillis()));
+    }
+
     /** The site's own page in a WebView, for when the edge refuses the app's plain requests. */
     private void openBrowserSignIn() {
         if (browserDialog != null) return;
@@ -755,6 +789,10 @@ public final class MainActivity extends Activity
             @Override public void onProblem(String problem) {
                 message("الدخول عبر متصفح التطبيق", problem);
             }
+        }, sessions, session -> {
+            // The page sign-in captured a session: keep it so a refresh works without signing in again.
+            credentials = session;
+            signInFailure = null;
         });
         LinearLayout box = kit.column();
         box.setBackgroundColor(kit.bg);
@@ -803,7 +841,7 @@ public final class MainActivity extends Activity
 
     @Override public String failureMessage() { return signInFailure == null ? null : errorMessage(signInFailure); }
 
-    @Override public boolean hasDiagnostics() { return lastDiagnostics != null && !lastDiagnostics.steps.isEmpty(); }
+    @Override public boolean hasDiagnostics() { return lastDiagnostics != null && !lastDiagnostics.render().isEmpty(); }
 
     @Override public void onPhoneChanged(String value) { phoneValue = value; }
 
