@@ -70,6 +70,6 @@ public final class DemoData {
             return DashboardParser.parse(USAGE_DATA_SIM, PLAN_DATA_SIM, "01098765432", "201098765432", null);
         }
         String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
-        return DashboardParser.parse(usage, PLAN, "01012345678", "201012345678", null);
+        return DashboardParser.parse(usage, PLAN, "01000000000", "201000000000", null);
     }
 }
