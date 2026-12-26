@@ -48,7 +48,7 @@ My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone
 
 **Download**
 
-The current version is **2.0.0**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest) - download `MyVodafone-2.0.0.apk`, open it on your phone, and allow installing from that source when Android asks.
+The current version is **2.0.1**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest) - download `MyVodafone-2.0.1.apk`, open it on your phone, and allow installing from that source when Android asks.
 
 It needs Android 7.0 or newer and an internet connection. Your number and password go to Vodafone's own sign-in service, and nowhere else.
 
