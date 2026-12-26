@@ -67,7 +67,7 @@ public final class DemoData {
 
     public static AccountSnapshot account() {
         if ("data_sim".equals(variant)) {
-            return DashboardParser.parse(USAGE_DATA_SIM, PLAN_DATA_SIM, "01098765432", "201098765432", null);
+            return DashboardParser.parse(USAGE_DATA_SIM, PLAN_DATA_SIM, "01000000000", "201000000000", null);
         }
         String usage = "subscribed".equals(variant) ? USAGE_SUBSCRIBED : USAGE_WITH_UNSUBSCRIBED;
         return DashboardParser.parse(usage, PLAN, "01000000000", "201000000000", null);
