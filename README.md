@@ -1,71 +1,71 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="أيقونة My Vodafone">
+<img src="docs/icon.png" width="96" alt="My Vodafone icon">
 
 # My Vodafone
 
-**حسابك في ڤودافون مصر، بالعربي، على موبايلك.**
+**Your Vodafone Egypt account, in Arabic, on your own phone.**
 
 </div>
 
-My Vodafone تطبيق أندرويد عربي بواجهة من اليمين لليسار، بيعرض حسابك في ڤودافون مصر زي ما الموقع بيعرضه: باقتك، والمتبقي منها، والأيام لحد التجديد، ورصيدك. التطبيق عميل غير رسمي، للقراءة فقط، ومش تابع لڤودافون، وعمره ما بيغيّر حاجة في حسابك. أي حاجة بتغيّر — شحن، تغيير باقة، دفع، تحويل — بتفتح موقع ڤودافون نفسه في المتصفح، وده مكانها.
+My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone Egypt account the way the website shows it: your plan, what is left of it, the days until it renews, and your balance. It is an unofficial, read-only client - not affiliated with Vodafone - and it never changes anything on your account. Anything that does - charging, changing a plan, paying, transferring - opens Vodafone's own site in your browser, where it belongs.
 
-**المميزات**
+**Features**
 
 | | |
 | --- | --- |
-| باقتك في نظرة | الباقة الأساسية لخطك، والمتبقي منها، والأيام لحد التجديد |
-| كل باقة لوحدها | الفليكسات والإنترنت والدقايق والرسايل، كل واحدة في كارت مستقل بالرصيد، لأي نوع خط |
-| بيفتح مكان ما سِبتَه | آخر قراءة محفوظة، فالتطبيق بيعرض أرقامك فورًا ويقولك عمرها إيه وهو بيحدّث |
-| ثلاث خدمات حقيقية | تحديث، وأقرب فرع، وحسابك على موقع ڤودافون — مفيش حاجة بتتظاهر إنها شغالة |
-| اللي بتصرفه كل يوم | قراءات أسبوع محفوظة على الموبايل، مرسومة أعمدة تحت الباقة، مع المتوسط اليومي الفعلي |
-| بيقرأ نفسه كل ست ساعات | قراءة في الخلفية على الواي فاي أو البيانات، فأرقامك حديثة لما تفتح التطبيق، مع تنبيه قبل ما الباقة تخلص وقبل التجديد |
-| ويدجت لشاشة موبايلك | الباقة والمتبقي والأيام للتجديد، في ويدجت صغير أو متوسط، وكل واحد بيعرض الخط اللي تختاره |
-| عربي ومن اليمين لليسار | معمول للعربي، وبيتبع حجم خط النظام، وفيه وضع فاتح ووضع غامق |
-| مفيش حاجة متخزنة مكشوفة | كلمة السر عمرها ما بتتكتب في أي مكان، والجلسة مشفّرة بمفتاح في الموبايل، والخروج بيمسحها |
+| Your plan at a glance | The allowance your line leads with, how much of it is left, and the days until renewal |
+| Every allowance, separately | Flexes, internet, minutes and messages each on their own card, with the balance, for whatever kind of line you have |
+| Opens where you left it | The last reading is kept, so the app shows your figures immediately and says how old they are while it refreshes |
+| Three real services | Refresh, the nearest branch, and your account on Vodafone's site - nothing that only pretends to work |
+| What you spend each day | A week of readings kept on the phone, drawn as bars under the plan, with the daily average you are actually running at |
+| Reads itself every six hours | A background read on Wi-Fi or mobile, so the figures are current when you open the app, with a warning before the allowance runs out and before it renews |
+| A widget for your home screen | The allowance, what is left and the days to renewal in a small or a medium widget, each one showing the line you choose |
+| Arabic, right to left | Built for Arabic, follows your system text size, and has light and dark appearance |
+| Nothing stored in the open | Your password is never written anywhere; the session is encrypted with a key held by the phone, and signing out clears it |
 
 <div align="center">
 
-| تسجيل الدخول | الرئيسية |
+| Sign in | Home |
 | --- | --- |
 | <img src="docs/screenshots/light-signin.png" width="260"> | <img src="docs/screenshots/light-home.png" width="260"> |
-| **الباقة** | **أسبوع من الاستخدام** |
+| **Plan** | **A week of usage** |
 | <img src="docs/screenshots/light-plan.png" width="260"> | <img src="docs/screenshots/light-chart.png" width="260"> |
-| **الخدمات** | **المزيد** |
+| **Services** | **More** |
 | <img src="docs/screenshots/light-services.png" width="260"> | <img src="docs/screenshots/light-more.png" width="260"> |
-| **التنبيهين** | **شريحة بيانات** |
+| **The two warnings** | **A data SIM** |
 | <img src="docs/screenshots/light-alerts.png" width="260"> | <img src="docs/screenshots/data-home.png" width="260"> |
 
-| الرئيسية (غامق) | الباقة (غامق) |
+| Home (dark) | Plan (dark) |
 | --- | --- |
 | <img src="docs/screenshots/dark-home.png" width="260"> | <img src="docs/screenshots/dark-plan.png" width="260"> |
-| **أسبوع من الاستخدام (غامق)** | **الخدمات (غامق)** |
+| **A week of usage (dark)** | **Services (dark)** |
 | <img src="docs/screenshots/dark-chart.png" width="260"> | <img src="docs/screenshots/dark-services.png" width="260"> |
-| **المزيد (غامق)** | **تسجيل الدخول (غامق)** |
+| **More (dark)** | **Sign in (dark)** |
 | <img src="docs/screenshots/dark-more.png" width="260"> | <img src="docs/screenshots/dark-signin.png" width="260"> |
 
 </div>
 
-**التحميل**
+**Download**
 
-النسخة الحالية **2.0.1**. نزّل ملف APK الموقّع من [أحدث إصدار](https://github.com/Star-Dust-0/MyVodafone/releases/latest) — نزّل `MyVodafone-2.0.1.apk`، وافتحه على موبايلك، واسمح بالتثبيت من هذا المصدر لما أندرويد يطلب.
+The current version is **2.0.1**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest) - download `MyVodafone-2.0.1.apk`, open it on your phone, and allow installing from that source when Android asks.
 
-التطبيق محتاج أندرويد 7.0 أو أحدث واتصال بالإنترنت. رقمك وكلمة سرك بيروحوا لخدمة تسجيل الدخول بتاعة ڤودافون نفسها، ومش لأي مكان تاني.
+It needs Android 7.0 or newer and an internet connection. Your number and password go to Vodafone's own sign-in service, and nowhere else.
 
-**الخصوصية**
+**Privacy**
 
-- التطبيق بيسجّل الدخول بنفس طريقة موقع ڤودافون، وبيقرأ بس تقرير الاستخدام وسجل الباقة اللي الموقع أصلاً بيعرضهم لك.
-- كلمة سرك مش بتتخزن، ومش بتتكتب في أي سجل، وبتختفي من الذاكرة بعد ما تسجيل الدخول يخلص.
-- الجلسة محفوظة مشفّرة بمفتاح في keystore الموبايل. الخروج بيمسح الجلسة والقراءة المحفوظة.
-- لو موقع ڤودافون منع طلبات التطبيق، التطبيق يقدر يسجّل دخولك من صفحة ڤودافون جواه، ومحصورة على `https://web.vodafone.com.eg`.
+- The app signs in the same way Vodafone's website does, and reads only the usage report and plan record that the site already shows you.
+- Your password is never stored, never logged, and is gone from memory once the sign-in finishes.
+- The session is kept encrypted with a key that lives in the phone's keystore. Signing out deletes the session and the saved reading.
+- If Vodafone's site blocks the app's own requests, the app can sign you in through Vodafone's page inside the app instead, restricted to `https://web.vodafone.com.eg`.
 
-**الحقوق**
+**Credits**
 
-- المطوّر: محمد النجار
+- Developer: Mohamed Elnaggar
 - Brought to you by [Instinct](https://instinct.com)
 
 <div align="center">
 
-*My Vodafone عميل غير رسمي. اسم ڤودافون وعلاماتها ملك ڤودافون.*
+*My Vodafone is an unofficial client. Vodafone's name and marks belong to Vodafone.*
 
 </div>
