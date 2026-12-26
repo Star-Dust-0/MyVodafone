@@ -30,7 +30,33 @@ class DisplayUnitAndForecastTest {
         assertEquals("جيجابايت", bucket.unitLabel)
         assertEquals("2.0 جيجابايت", bucket.remainingText())
         assertEquals("3.0 جيجابايت", bucket.totalText())
-        assertEquals("2", bucket.remainingNumber())
+        assertEquals("2.0", bucket.remainingNumber())
+    }
+
+    @Test
+    fun `kilobytes become gigabytes when the allowance is a million of them`() {
+        val bucket = data(remaining = 22020096.0, total = 22020096.0, unit = DataUnit.KB)
+        assertEquals(DataUnit.GB, bucket.displayUnit)
+        assertEquals("21.0 جيجابايت", bucket.remainingText())
+        assertEquals("21.0 جيجابايت", bucket.totalText())
+        assertEquals("21.0", bucket.remainingNumber())
+    }
+
+    @Test
+    fun `kilobytes become megabytes before they reach a million`() {
+        val bucket = data(remaining = 4096.0, total = 8192.0, unit = DataUnit.KB)
+        assertEquals(DataUnit.MB, bucket.displayUnit)
+        assertEquals("4 ميجابايت", bucket.remainingText())
+        assertEquals("8 ميجابايت", bucket.totalText())
+    }
+
+    @Test
+    fun `a gigabyte figure keeps one decimal in the ring as under it`() {
+        val bucket = data(remaining = 21504.0, total = 24576.0)
+        assertEquals("21.0", bucket.remainingNumber())
+        assertEquals("21.0 جيجابايت", bucket.remainingText())
+        assertEquals("24.0 جيجابايت", bucket.totalText())
+        assertEquals("3.0 جيجابايت", bucket.usedText())
     }
 
     @Test

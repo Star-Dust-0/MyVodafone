@@ -23,6 +23,33 @@ import java.util.Locale
  */
 object DashboardParser {
 
+    /** A code and nothing else: the shape a rate plan code arrives in, which is never a name. */
+    private val BARE_NUMBER = Regex("^\\d+$")
+
+    /** The fields a plan record can carry its name in, in the order the portal fills them. */
+    private val PLAN_NAME_KEYS = arrayOf("PlanNameAr", "PlanName", "planName", "Name", "name", "Title", "title")
+
+    /** Names the report uses for a kind of counter, which say nothing about the plan. */
+    private val GENERIC_NAMES = setOf(
+        "others", "other", "mi", "voice", "sms", "flex", "flexes", "data", "internet",
+        "tariff", "data_sim", "datasim", "mobile_internet", "broadband", "dsl", "usb", "unknown"
+    )
+
+    private val END_DATE_KEYS = arrayOf("endDateTime", "endDate")
+    private val DATE_KEYS = arrayOf(
+        "endDateTime", "expiryDate", "expirationDate", "renewalDate", "nextRenewalDate", "endDate", "validTo"
+    )
+
+    /** Every spelling the site uses for the same three data units. */
+    private val GB_UNITS = setOf("gb", "gbs", "gigabyte", "gigabytes", "gbyte", "gbytes")
+    private val MB_UNITS = setOf("mb", "mbs", "megabyte", "megabytes", "mbyte", "mbytes", "mega")
+    private val KB_UNITS = setOf("kb", "kbs", "kilobyte", "kilobytes", "kbyte", "kbytes")
+
+    /** The kinds the report files data under, which are megabytes when no unit is written. */
+    private val DATA_KINDS = setOf(
+        "mi", "data", "internet", "usb", "data_sim", "datasim", "mobile_internet", "broadband", "dsl"
+    )
+
     /** Parses one dashboard reading. Returns null when the report carries nothing this build can show. */
     @JvmStatic
     fun parse(usageJson: String?, planJson: String?, phone: String?, msisdn: String?, ratePlan: String?): AccountSnapshot? {
@@ -33,7 +60,6 @@ object DashboardParser {
             return null
         }
         val plan = planRecord(planJson)
-        val planName = planName(plan, ratePlan)
 
         val quotas = ArrayList<QuotaBucket>()
         val counters = ArrayList<ConsumptionCounter>()
@@ -58,15 +84,17 @@ object DashboardParser {
         }
         if (quotas.isEmpty() && counters.isEmpty() && balance.isEmpty()) return null
         val number = if (msisdn == null || msisdn.isEmpty()) phone ?: "" else msisdn
+        // The kind of line decides the name the badge falls back to, so both are settled together.
+        val lineType = inferLineType(quotas)
         return AccountSnapshot(
             name = null,
             phone = number,
-            planName = planName,
+            planName = planName(plan, usage, ratePlan, lineType),
             balance = balance,
             currency = currency,
             quotaBuckets = quotas,
             counters = counters,
-            lineType = inferLineType(quotas),
+            lineType = lineType,
             readAtMillis = System.currentTimeMillis()
         )
     }
@@ -82,23 +110,31 @@ object DashboardParser {
         val list = entry.optJSONArray("bucket") ?: return
         for (i in 0 until list.length()) {
             val bucket = list.optJSONObject(i) ?: continue
-            val remainingValue = value(first(bucket.optJSONArray("bucketBalance")), "remainingValue") ?: continue
+            val bucketBalance = first(bucket.optJSONArray("bucketBalance"))
+            val remainingValue = value(bucketBalance, "remainingValue") ?: continue
             val remaining = remainingValue.optDouble("amount", 0.0)
-            val used = first(bucket.optJSONArray("bucketCounter"))
-                ?.optJSONObject("value")?.optDouble("amount", 0.0) ?: 0.0
+            val bucketCounter = first(bucket.optJSONArray("bucketCounter"))
+            val counterValue = bucketCounter?.optJSONObject("value")
             val units = remainingValue.optString("units", "")
             val unit = unitFor(type, units)
+            // The counter can be counted in another unit than the balance beside it: 21,504 MB left
+            // and 3 GB used is one allowance, not two figures to add as they stand.
+            val used = usedIn(
+                counterValue?.optDouble("amount", 0.0) ?: 0.0,
+                counterValue?.optString("units", "") ?: "",
+                type,
+                unit
+            )
             val title = title(type, units, name(entry, bucket))
 
             var renewal = ""
             var days = 0
-            val validFor = remainingValue.optJSONObject("validFor")
-            if (validFor != null) {
-                val end = RenewalDateParser.parse(validFor.optString("endDateTime", ""))
-                if (end != null) {
-                    renewal = RenewalDateParser.format(end)
-                    days = RenewalDateParser.daysUntil(end)
-                }
+            val end = RenewalDateParser.parse(
+                extractEndDate(entry, bucket, bucketBalance, remainingValue, bucketCounter)
+            )
+            if (end != null) {
+                renewal = RenewalDateParser.format(end)
+                days = RenewalDateParser.daysUntil(end)
             }
 
             // The portal files what has been spent from a bundle under OTHERS, with nothing remaining
@@ -187,26 +223,78 @@ object DashboardParser {
      * gigabytes, not megabytes. The kind is the fallback for entries that carry no unit.
      */
     private fun unitFor(type: String, units: String): DataUnit {
-        val name = units.trim()
+        val name = units.trim().lowercase(Locale.US)
         when {
-            name.equals("GB", true) -> return DataUnit.GB
-            name.equals("MB", true) -> return DataUnit.MB
-            name.equals("KB", true) -> return DataUnit.KB
-            name.contains("flex", true) -> return DataUnit.FLEX
+            name in GB_UNITS -> return DataUnit.GB
+            name in MB_UNITS -> return DataUnit.MB
+            name in KB_UNITS -> return DataUnit.KB
+            name.contains("flex") -> return DataUnit.FLEX
         }
-        val kind = type.trim()
+        val kind = type.trim().lowercase(Locale.US)
         return when {
-            kind.equals("FLEX", true) || kind.equals("FLEXES", true) -> DataUnit.FLEX
-            kind.equals("DATAFLEXES", true) || kind.equals("DATA_FLEXES", true) -> DataUnit.FLEX
-            kind.equals("VOICEFLEXES", true) || kind.equals("VOICE_FLEXES", true) -> DataUnit.FLEX
-            kind.equals("MI", true) || kind.equals("DATA", true) || kind.equals("INTERNET", true) -> DataUnit.MB
-            kind.equals("VOICE", true) || kind.equals("MINUTES", true) -> DataUnit.MINUTE
-            kind.equals("SMS", true) -> DataUnit.MESSAGE
-            name.equals("MIN", true) || name.equals("MINUTES", true) || name.equals("VOICE", true) -> DataUnit.MINUTE
-            name.equals("SMS", true) -> DataUnit.MESSAGE
-            name.equals("LE", true) || name.equals("EGP", true) -> DataUnit.MONEY
+            kind.contains("flex") -> DataUnit.FLEX
+            kind in DATA_KINDS -> DataUnit.MB
+            kind == "voice" || kind == "minutes" -> DataUnit.MINUTE
+            kind == "sms" -> DataUnit.MESSAGE
+            name == "min" || name == "minutes" || name == "voice" -> DataUnit.MINUTE
+            name == "sms" -> DataUnit.MESSAGE
+            name == "le" || name == "egp" -> DataUnit.MONEY
             else -> DataUnit.UNKNOWN
         }
+    }
+
+    /**
+     * A used figure moved into the unit its own balance is counted in.
+     *
+     * <p>The site names the counter's unit separately, and it is not always the balance's: a data SIM
+     * reports what is left in megabytes and what has been used in gigabytes. Adding those two numbers
+     * as they stand produced a total off by a factor of a thousand. A counter with no unit of its own
+     * is read in the balance's unit, which is what the report means when it leaves it out.
+     */
+    private fun usedIn(used: Double, usedUnits: String, type: String, unit: DataUnit): Double {
+        if (usedUnits.isBlank()) return used
+        val from = unitFor(type, usedUnits)
+        if (!from.isData || !unit.isData || from == unit) return used
+        val megabytes = from.inMegabytes(used)
+        return when (unit) {
+            DataUnit.GB -> megabytes / 1024.0
+            DataUnit.KB -> megabytes * 1024.0
+            else -> megabytes
+        }
+    }
+
+    /**
+     * When the bundle ends, wherever the report puts it.
+     *
+     * <p>{@code validFor} sits inside {@code remainingValue} on a phone line, and on the
+     * {@code bucketBalance}, the {@code bucket} or the {@code entry} itself on a data SIM, whose
+     * TMF677 report the old reader never looked at, which left the renewal date blank on that line.
+     * Each holder is asked for a validity object first and then for a plain date field, in that order,
+     * so a real validity object always wins over a date field beside it.
+     */
+    internal fun extractEndDate(
+        entry: JSONObject?,
+        bucket: JSONObject?,
+        bucketBalance: JSONObject?,
+        remainingValue: JSONObject?,
+        bucketCounter: JSONObject?
+    ): String? {
+        val holders = arrayOf(remainingValue, bucketBalance, bucket, entry, bucketCounter)
+        for (holder in holders) {
+            val validFor = holder?.optJSONObject("validFor") ?: continue
+            for (key in END_DATE_KEYS) {
+                val text = validFor.optString(key, "").trim()
+                if (text.isNotEmpty()) return text
+            }
+        }
+        for (holder in holders) {
+            if (holder == null) continue
+            for (key in DATE_KEYS) {
+                val text = holder.optString(key, "").trim()
+                if (text.isNotEmpty()) return text
+            }
+        }
+        return null
     }
 
     /**
@@ -240,10 +328,59 @@ object DashboardParser {
         return units
     }
 
-    private fun planName(plan: JSONObject?, ratePlan: String?): String {
-        val name = plan?.optString("PlanName", "") ?: ""
-        if (name.isNotEmpty()) return name
-        return ratePlan ?: ""
+    /**
+     * The plan name beside the line, never a code.
+     *
+     * <p>The record names the plan in a field that is not the same on every service class, and a data
+     * SIM often has no plan record at all: the old reader then fell straight through to the
+     * {@code ratePlanCode} in the token and printed "1101" next to the number. Every field that can
+     * carry a name is tried, then the names inside the usage report, then the rate plan, and a value
+     * that is only digits is never shown as a name. When nothing names the plan, the line's own kind
+     * says what it is.
+     */
+    private fun planName(plan: JSONObject?, usage: JSONArray?, ratePlan: String?, lineType: LineType): String {
+        for (key in PLAN_NAME_KEYS) {
+            val text = plan?.optString(key, "")?.trim() ?: ""
+            if (isHumanName(text)) return text
+        }
+        usageName(usage)?.let { return it }
+        val rate = ratePlan?.trim() ?: ""
+        if (isHumanName(rate)) return rate
+        return when (lineType) {
+            LineType.DATA_SIM -> "خط داتا"
+            LineType.FLEX -> "باقة فليكس"
+            LineType.POSTPAID -> "نظام فاتورة"
+            LineType.PREPAID_BALANCE_ONLY -> "كارت شحن"
+        }
+    }
+
+    /** A name a person can read: not empty, and not a code made only of digits. */
+    private fun isHumanName(candidate: String): Boolean =
+        candidate.isNotEmpty() && !candidate.matches(BARE_NUMBER)
+
+    /** The first name the usage report itself carries, on its entries, buckets or products. */
+    private fun usageName(usage: JSONArray?): String? {
+        if (usage == null) return null
+        for (i in 0 until usage.length()) {
+            val entry = usage.optJSONObject(i) ?: continue
+            humanName(entry.optString("name", ""))?.let { return it }
+            val buckets = entry.optJSONArray("bucket") ?: continue
+            for (j in 0 until buckets.length()) {
+                val bucket = buckets.optJSONObject(j) ?: continue
+                humanName(bucket.optString("name", ""))?.let { return it }
+                val product = bucket.optJSONObject("product")
+                if (product != null) humanName(product.optString("name", ""))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /** A name from the report, unless it is one of the report's own type codes. */
+    private fun humanName(candidate: String): String? {
+        val text = candidate.trim()
+        if (!isHumanName(text)) return null
+        if (GENERIC_NAMES.contains(text.lowercase(Locale.US))) return null
+        return text
     }
 
     private fun first(array: JSONArray?): JSONObject? =
