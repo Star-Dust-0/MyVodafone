@@ -1,6 +1,32 @@
 # Release notes
 
-## 2.0.1
+## 2.0.2
+
+Three defects a data SIM showed on a real line, and the diagnostics that make the next one answerable.
+
+- **The badge names the plan, never a code.** A data SIM's plan record arrives empty or without a
+  name, so the reading fell through to the rate plan code in the token and the header said "1101"
+  beside the number. Every field the record can carry a name in is read, then the names inside the
+  usage report itself, and a value that is only digits is never shown as a name; when nothing names
+  the plan the line's own kind does: خط داتا، باقة فليكس، نظام فاتورة، كارت شحن. The plan record is
+  also asked for with the session's token and, when the English record is empty, on its Arabic path.
+- **The renewal date shows on a data SIM.** The date was only ever read from one place inside one
+  object, and a data SIM's report puts it on the bucket, the balance or the entry instead, which left
+  the renewal row blank. Every place the report can carry it is read now, and the day-first and
+  month-name shapes that report writes (`15-01-2027`, `15-Jan-2027`) parse, with a fraction of a
+  second of any length.
+- **One allowance is written in one unit.** The unit was matched only against "GB", "MB" and "KB", so
+  a payload that says "MegaBytes" was counted as an unknown unit, kilobytes never became gigabytes,
+  and a used figure counted in another unit than the balance beside it was added to it as it stood.
+  The unit is read case-insensitively from every spelling the site uses, a data kind with no unit is
+  megabytes, a counter is converted into its balance's unit before the total is computed, and a
+  gigabyte figure keeps its one decimal inside the ring as it does under it: 21.0, as the operator's
+  own site writes it.
+- **The diagnostics carry the shape of both payloads, redacted.** The last usage report and plan
+  record are summarised in the diagnostics as their type codes, key names, units, where the validity
+  object sits, and rounded figures, with the line's number, the MSISDN and any token taken out, and
+  the dialog is selectable so the summary can be copied whole.
+
 
 The sign-in, the sign-in through the operator's own page, and what the screens say when a read fails.
 

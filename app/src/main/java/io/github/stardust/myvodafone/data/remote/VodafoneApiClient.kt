@@ -15,10 +15,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
@@ -283,6 +286,10 @@ class VodafoneApiClient @JvmOverloads constructor(
             }
 
             val planBody = plan?.await() ?: ""
+            // What the two payloads actually looked like, with the line's number and the session's
+            // token taken out: the only way the next tariff quirk is fixed from a copied dialog.
+            diagnostics.addNote("usage shape", RedactedPayload.summarize(usage.body))
+            diagnostics.addNote("plan shape", RedactedPayload.summarize(planBody))
             val account = DashboardParser.parse(usage.body, planBody, credentials.phone, number, ratePlan)
             if (account == null) {
                 diagnostics.addNote("figures", "the usage report did not contain the expected entries")
@@ -325,19 +332,27 @@ class VodafoneApiClient @JvmOverloads constructor(
      */
     private fun fetchPlan(token: String, serviceClass: String?, diagnostics: Diagnostics): String {
         if (serviceClass == null) return ""
+        // The record endpoint is behind the same edge as the usage report, which refuses a call that
+        // arrives without the session's own bearer token.
         val headers = linkedMapOf(
+            "Authorization" to "Bearer $token",
             "Accept" to "application/json",
             "Referer" to SITE_ORIGIN + "/spa/myHome",
             "Origin" to SITE_ORIGIN
         )
         val plain = send("GET", PLAN_URL + enc(serviceClass), null, headers, true)
         diagnostics.add("plan record", plain)
-        if (plain.code == 200) return plain.body
+        if (plain.code == 200 && plain.body.isNotBlank()) return plain.body
+        // A data SIM's service class answers on the Arabic record when the English one is empty, and
+        // the record is the only place that names the plan for it.
+        val arabic = send("GET", PLAN_URL_AR + enc(serviceClass), null, headers, true)
+        diagnostics.add("plan record (ar)", arabic)
+        if (arabic.code == 200 && arabic.body.isNotBlank()) return arabic.body
         val version = planVersion
         if (version != null) {
             val versioned = send("GET", PLAN_URL + enc(serviceClass) + "?v=" + enc(version), null, headers, true)
             diagnostics.add("plan record (versioned)", versioned)
-            if (versioned.code == 200) return versioned.body
+            if (versioned.code == 200 && versioned.body.isNotBlank()) return versioned.body
         }
         return ""
     }
@@ -563,6 +578,7 @@ class VodafoneApiClient @JvmOverloads constructor(
         private const val REDIRECT_URI = "https://web.vodafone.com.eg/spa/myHome"
         private const val USAGE_URL = "https://web.vodafone.com.eg/services/dxl/usage/usageConsumptionReport"
         private const val PLAN_URL = "https://web.vodafone.com.eg/o/VodafoneDDLRecordRest/records/get/en/233987/PlanID/"
+        private const val PLAN_URL_AR = "https://web.vodafone.com.eg/o/VodafoneDDLRecordRest/records/get/ar/233987/PlanID/"
         private const val SITE_ORIGIN = "https://web.vodafone.com.eg"
         private const val MAX_BODY_BYTES = 2 * 1024 * 1024
 
@@ -605,3 +621,111 @@ class VodafoneApiClient @JvmOverloads constructor(
     }
 }
 
+/**
+ * A structural summary of one payload, safe to copy out of the diagnostics dialog.
+ *
+ * <p>A tariff quirk can only be fixed from the shape the operator really sends, and the payload that
+ * carries it also carries the line's number and the session's token. This keeps what explains the
+ * shape: the type codes, the key names, the units, where the validity object sits, and what its dates
+ * and figures look like. It drops what identifies the line: a value that is only digits becomes a
+ * placeholder, a long opaque string is replaced by its length, and a key that names a token, a number
+ * or an identifier never prints its value at all.
+ */
+internal object RedactedPayload {
+
+    private const val LIMIT = 1800
+
+    /**
+     * Deep enough for the deepest object the report nests (entry, bucket, balance, value, validity),
+     * because the whole point of the summary is the level where the unit and the date are written.
+     */
+    private const val MAX_DEPTH = 14
+    private const val MAX_ITEMS = 3
+
+    private val DIGITS = Regex("^\\+?\\d[\\d\\s-]*$")
+    private val DATE_LIKE = Regex("^\\d{4}-\\d{2}-\\d{2}.*$|^\\d{2}[/-]\\d{2}[/-]\\d{4}.*$")
+    private val SECRET_KEY =
+        Regex("(token|password|secret|authorization|msisdn|phone|subscriber|identifier)", RegexOption.IGNORE_CASE)
+
+    /** The shape of one response body: never a value that could identify the line. */
+    fun summarize(body: String?): String {
+        val text = body?.trim().orEmpty()
+        if (text.isEmpty()) return "empty"
+        val parsed: Any = try {
+            when {
+                text.startsWith("[") -> JSONArray(text)
+                text.startsWith("{") -> JSONObject(text)
+                else -> return "not JSON · " + text.length + " chars"
+            }
+        } catch (broken: Exception) {
+            return "unreadable · " + text.length + " chars"
+        }
+        val out = StringBuilder()
+        render(parsed, out, 0)
+        return if (out.length > LIMIT) out.substring(0, LIMIT) + "…" else out.toString()
+    }
+
+    private fun render(value: Any?, out: StringBuilder, depth: Int) {
+        when (value) {
+            is JSONObject -> renderObject(value, out, depth)
+            is JSONArray -> renderArray(value, out, depth)
+            else -> out.append(scalar(value))
+        }
+    }
+
+    private fun renderObject(obj: JSONObject, out: StringBuilder, depth: Int) {
+        if (depth >= MAX_DEPTH) {
+            out.append("{…}")
+            return
+        }
+        out.append('{')
+        var first = true
+        for (key in obj.keys()) {
+            if (!first) out.append(", ")
+            first = false
+            out.append(key).append('=')
+            if (SECRET_KEY.containsMatchIn(key)) {
+                out.append("⟨redacted⟩")
+                continue
+            }
+            render(obj.opt(key), out, depth + 1)
+        }
+        out.append('}')
+    }
+
+    /** An array is written as its length and its first few items, so a long list cannot fill the card. */
+    private fun renderArray(array: JSONArray, out: StringBuilder, depth: Int) {
+        out.append('[').append(array.length()).append("]:{")
+        if (depth >= MAX_DEPTH) return
+        val shown = Math.min(array.length(), MAX_ITEMS)
+        for (i in 0 until shown) {
+            if (i > 0) out.append(", ")
+            render(array.opt(i), out, depth + 1)
+        }
+        if (array.length() > shown) out.append(", …")
+        out.append('}')
+    }
+
+    private fun scalar(value: Any?): String {
+        if (value == null || value == JSONObject.NULL) return "null"
+        return when (value) {
+            is Boolean -> value.toString()
+            is Number -> number(value)
+            else -> text(value.toString())
+        }
+    }
+
+    private fun number(value: Number): String {
+        val amount = value.toDouble()
+        return if (amount == Math.rint(amount)) amount.toLong().toString()
+        else String.format(Locale.US, "%.1f", amount)
+    }
+
+    private fun text(value: String): String = when {
+        value.isEmpty() -> "\"\""
+        DIGITS.matches(value) -> "⟨number⟩"
+        DATE_LIKE.matches(value) -> "\"" + value + "\""
+        value.length > 40 -> "⟨" + value.length + " chars⟩"
+        else -> "\"" + value + "\""
+    }
+}

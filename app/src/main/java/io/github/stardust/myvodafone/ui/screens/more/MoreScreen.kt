@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Widgets
@@ -244,11 +245,15 @@ fun MoreScreen(
                     Column(Modifier.padding(16.dp)) {
                         Text("تشخيص آخر اتصال", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = diagnostics,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = VfTheme.colors.weak
-                        )
+                        // Selectable, so the redacted shape of the payload can be copied out of the
+                        // dialog whole instead of being read off the screen and typed again.
+                        SelectionContainer {
+                            Text(
+                                text = diagnostics,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VfTheme.colors.weak
+                            )
+                        }
                     }
                 }
             }

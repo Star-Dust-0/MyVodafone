@@ -190,6 +190,118 @@ class DashboardParserTest {
     }
 
     @Test
+    fun aDataSimWithANumericRatePlanCodeNamesItsLineInsteadOfTheCode() {
+        // Exactly what his data line sends: no plan record, and "1101" as the rate plan code in the
+        // token, which the header used to print as the plan's name.
+        val account = DashboardParser.parse(report(entry("MI", "21504", "MB", null)), "", "01012345678", "201012345678", "1101")!!
+        assertEquals(LineType.DATA_SIM, account.lineType)
+        assertEquals("خط داتا", account.planName)
+    }
+
+    @Test
+    fun aNumericPlanNameInTheRecordIsNotShownEither() {
+        val account = DashboardParser.parse(
+            report(entry("MI", "21504", "MB", null)), "{\"PlanName\":\"1101\"}", "01012345678", null, null
+        )!!
+        assertEquals("خط داتا", account.planName)
+    }
+
+    @Test
+    fun thePlanNameIsReadFromWhicheverFieldCarriesIt() {
+        val body = report(entry("MI", "21504", "MB", null))
+        assertEquals("داتا 20 جيجا", DashboardParser.parse(body, "{\"PlanNameAr\":\"داتا 20 جيجا\"}", "01012345678", null, "1101")!!.planName)
+        assertEquals("داتا 20 جيجا", DashboardParser.parse(body, "{\"planName\":\"داتا 20 جيجا\"}", "01012345678", null, "1101")!!.planName)
+        assertEquals("داتا 20 جيجا", DashboardParser.parse(body, "{\"name\":\"داتا 20 جيجا\"}", "01012345678", null, "1101")!!.planName)
+    }
+
+    @Test
+    fun thePlanNameFallsBackToTheNameInsideTheUsageReport() {
+        val body = report("{\"@type\":\"MI\",\"bucket\":[{\"name\":\"باقة داتا 20 جيجا\"," +
+            "\"bucketBalance\":[{\"remainingValue\":{\"amount\":21504,\"units\":\"MB\"}}]}]}")
+        val account = DashboardParser.parse(body, "", "01012345678", null, "1101")!!
+        assertEquals("باقة داتا 20 جيجا", account.planName)
+    }
+
+    @Test
+    fun aGenericTypeCodeIsNotAName() {
+        val body = report("{\"@type\":\"MI\",\"name\":\"MI\",\"bucket\":[{\"bucketBalance\":" +
+            "[{\"remainingValue\":{\"amount\":21504,\"units\":\"MB\"}}]}]}")
+        val account = DashboardParser.parse(body, "", "01012345678", null, "1101")!!
+        assertEquals("خط داتا", account.planName)
+    }
+
+    @Test
+    fun aDataSimCountingInMegabytesReadsAsGigabytes() {
+        val account = DashboardParser.parse(report(entry("MI", "21504", "MB", null)), null, "01012345678", null, null)!!
+        val bucket = account.quotaBuckets[0]
+        assertEquals(DataUnit.MB, bucket.unit)
+        assertEquals("21.0 جيجابايت", bucket.remainingText())
+        assertEquals("21.0 جيجابايت", bucket.totalText())
+        assertEquals("21.0", bucket.remainingNumber())
+        assertEquals("جيجابايت", bucket.unitLabel)
+    }
+
+    @Test
+    fun theSpellingsOfTheSameUnitAreRead() {
+        for (spelling in arrayOf("MegaBytes", "Megabyte", "MBs", "MByte", "mega")) {
+            val account = DashboardParser.parse(report(entry("MI", "21504", spelling, null)), null, "01012345678", null, null)!!
+            assertEquals("unit $spelling", DataUnit.MB, account.quotaBuckets[0].unit)
+            assertEquals("figure $spelling", "21.0 جيجابايت", account.quotaBuckets[0].remainingText())
+        }
+        for (spelling in arrayOf("GigaBytes", "GBs", "gbyte")) {
+            val account = DashboardParser.parse(report(entry("MI", "21", spelling, null)), null, "01012345678", null, null)!!
+            assertEquals("unit $spelling", DataUnit.GB, account.quotaBuckets[0].unit)
+        }
+        for (spelling in arrayOf("KiloBytes", "KBs", "kbyte")) {
+            val account = DashboardParser.parse(report(entry("MI", "512", spelling, null)), null, "01012345678", null, null)!!
+            assertEquals("unit $spelling", DataUnit.KB, account.quotaBuckets[0].unit)
+        }
+    }
+
+    @Test
+    fun aDataKindWithNoUnitIsMegabytes() {
+        val body = report("{\"@type\":\"DATA_SIM\",\"bucket\":[{\"bucketBalance\":" +
+            "[{\"remainingValue\":{\"amount\":21504}}]}]}")
+        val account = DashboardParser.parse(body, null, "01012345678", null, null)!!
+        assertEquals(DataUnit.MB, account.quotaBuckets[0].unit)
+        assertEquals("21.0 جيجابايت", account.quotaBuckets[0].remainingText())
+    }
+
+    @Test
+    fun aDataSimCountingInKilobytesReadsAsGigabytes() {
+        val account = DashboardParser.parse(report(entry("MI", "22020096", "KB", null)), null, "01012345678", null, null)!!
+        val bucket = account.quotaBuckets[0]
+        assertEquals(DataUnit.KB, bucket.unit)
+        assertEquals(DataUnit.GB, bucket.displayUnit)
+        assertEquals("21.0 جيجابايت", bucket.remainingText())
+        assertEquals("21.0 جيجابايت", bucket.totalText())
+    }
+
+    @Test
+    fun aUsedFigureInAnotherUnitIsConvertedBeforeTheTotal() {
+        // 21,504 MB left and 3 GB used is 24 GB of allowance, not 21,507 MB of it.
+        val body = report("{\"@type\":\"MI\",\"bucket\":[{" +
+            "\"bucketBalance\":[{\"remainingValue\":{\"amount\":21504,\"units\":\"MB\"}}]," +
+            "\"bucketCounter\":[{\"value\":{\"amount\":3,\"units\":\"GB\"}}]}]}")
+        val account = DashboardParser.parse(body, null, "01012345678", null, null)!!
+        val bucket = account.quotaBuckets[0]
+        assertEquals(3072.0, bucket.used, 0.001)
+        assertEquals(24576.0, bucket.total, 0.001)
+        assertEquals("24.0 جيجابايت", bucket.totalText())
+        assertEquals("3.0 جيجابايت", bucket.usedText())
+    }
+
+    @Test
+    fun aCounterWithNoUnitIsReadInItsBalanceUnit() {
+        val body = report("{\"@type\":\"MI\",\"bucket\":[{" +
+            "\"bucketBalance\":[{\"remainingValue\":{\"amount\":20,\"units\":\"GB\"}}]," +
+            "\"bucketCounter\":[{\"value\":{\"amount\":4}}]}]}")
+        val bucket = DashboardParser.parse(body, null, "01012345678", null, null)!!.quotaBuckets[0]
+        assertEquals(4.0, bucket.used, 0.001)
+        assertEquals(24.0, bucket.total, 0.001)
+    }
+
+    @Test
     fun takesThePlanFromAList() {
         val account = DashboardParser.parse(flexAndMoney, "[$plan]", "01012345678", null, null)!!
         assertEquals("فليكس 70", account.planName)

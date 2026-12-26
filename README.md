@@ -7,7 +7,7 @@
 **Your Vodafone Egypt account, in Arabic, on your own phone.**
 
 ![Platform](https://img.shields.io/badge/platform-Android%207.0%2B-green)
-![Version](https://img.shields.io/badge/version-2.0.1-orange)
+![Version](https://img.shields.io/badge/version-2.0.2-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 [Download](https://github.com/Star-Dust-0/MyVodafone/releases/latest) · [Features](#features) · [Screenshots](#screenshots) · [Install](#download-and-install)
@@ -46,9 +46,9 @@ My Vodafone is an Arabic, right-to-left Android app that shows your own Vodafone
 
 ## Download and install
 
-The current version is **2.0.1**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest):
+The current version is **2.0.2**. Get the signed APK from the [latest release](https://github.com/Star-Dust-0/MyVodafone/releases/latest):
 
-1. Download `MyVodafone-2.0.1.apk`.
+1. Download `MyVodafone-2.0.2.apk`.
 2. Open it on your phone.
 3. Allow installing from that source when Android asks.
 
