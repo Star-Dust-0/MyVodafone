@@ -6,7 +6,7 @@ on:
     branches: [v2-migration]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -111,3 +111,18 @@ jobs:
           path: evidence/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Keep the screens where they can be looked at
+        # An artifact has to be downloaded before anyone can see it. The pictures also go to a branch
+        # of their own, so the build can be looked at from anywhere; the branch is throwaway.
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name 'Mohamed Elnaggar'
+          git config user.email 'maelnaggar21@gmail.com'
+          git checkout -b screens/v2.1.0
+          git add -A evidence
+          git commit -m 'Screens of the 2.1.0 build' || echo 'nothing new to commit'
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/screens/v2.1.0
