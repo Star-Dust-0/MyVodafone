@@ -144,6 +144,14 @@ def main():
             print('\n'.join(log.splitlines()[-200:]))
         except Exception as problem:  # never let a diagnostic hide the failure it describes
             print(f'diagnostics failed: {problem!r}')
+        # The tree itself goes into the log, so a failing run says what was on screen instead of
+        # leaving the answer inside an artifact somebody has to download.
+        try:
+            lines = (EVIDENCE / 'ui.xml').read_text().splitlines()
+            print('--- last 60 lines of the ui dump ---')
+            print('\n'.join(lines[-60:]))
+        except Exception as problem:
+            print(f'ui dump unavailable: {problem!r}')
         if 'FATAL EXCEPTION' in crash:
             raise AssertionError('Android crash buffer is not empty')
 
