@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   sign:
@@ -84,3 +84,25 @@ jobs:
           path: evidence/
           if-no-files-found: warn
           retention-days: 2
+
+      - name: Publish the release
+        # Only after the signed APK has been checked on a device: a failing smoke test publishes nothing.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="v2.1.0"
+          # The release carries this version's own section of the notes, not the whole file.
+          python3 - <<'PY' > release-notes.md
+          import re
+          text = open('RELEASE_NOTES.md', encoding='utf-8').read()
+          found = re.search(r'^##\s*2\.1\.0\s*$(.*?)(?=^##\s|\Z)', text, re.S | re.M)
+          print((found.group(1) if found else '').strip())
+          PY
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" signed/MyVodafone-2.1.0.apk signed/MyVodafone-2.1.0.apk.sha256 --clobber
+            gh release edit "$tag" --title "MyVodafone 2.1.0" --notes-file release-notes.md
+          else
+            gh release create "$tag" signed/MyVodafone-2.1.0.apk signed/MyVodafone-2.1.0.apk.sha256 \
+              --title "MyVodafone 2.1.0" --notes-file release-notes.md --target "$GITHUB_SHA"
+          fi
