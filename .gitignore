@@ -8,3 +8,6 @@ local.properties
 *.keystore
 
 __pycache__/
+
+# Kotlin build session state
+.kotlin/

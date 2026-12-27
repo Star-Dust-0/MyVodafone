@@ -1,5 +1,29 @@
 # Release notes
 
+## 2.1.0
+
+The numbers the app remembers, and a way to update it without leaving the app.
+
+- **The numbers you sign in with are on the sign-in screen.** A card under the title lists every line
+  the app has been signed in to, newest first, with its name and what kind of line it is: موبايل،
+  شريحة داتا، خط فاتورة. Tapping a number whose session is still open goes straight to its figures;
+  tapping one whose session is gone fills the number and the name and puts the cursor in the password
+  field, so a returning sign-in is one field. The list is a plain index with no password and no
+  token in it: signing out still forgets the session, and never the number.
+- **إدارة renames and removes.** A sheet behind إدارة renames a saved line, and removing a number
+  drops it from the list along with its session when one is open. A name typed once is kept: signing
+  in again from the form does not overwrite it.
+- **The app updates itself from its own releases.** تحديث التطبيق asks GitHub for the latest release,
+  shows its notes and the APK size, downloads the signed APK into the app's cache with a live bar,
+  and hands it to Android's installer. The download is written to a `.part` file and only renamed
+  when it is whole, and an APK is only ever taken from this repository's own release downloads.
+- **About, and updates, reachable from everywhere.** The sign-in screen has the same ⋮ menu as the
+  rest of the app - عن التطبيق and تحديث التطبيق - and المزيد has its own update row. About is a
+  sheet now, with the version, the privacy page and the repository, and its one button checks for a
+  new build.
+- **The updater talks to GitHub and nothing else.** Its client is separate from the operator's: no
+  cookie, no session, and two addresses - this repository's release API and its own download path.
+
 ## 2.0.2
 
 Three defects a data SIM showed on a real line, and the diagnostics that make the next one answerable.
