@@ -13,10 +13,11 @@ import androidx.compose.ui.unit.dp
 import io.github.stardust.myvodafone.core.theme.VfTheme
 
 /**
- * The two things the app says about itself, said inside the app.
+ * What the app says about privacy, said inside the app.
  *
- * <p>v2.0.0 opened the operator's portal for both, which is a page about their services, not about
- * this app's privacy or this build's version. Neither answer needs a network or a sign-in.
+ * <p>v2.0.0 opened the operator's portal for it, which is a page about their services, not about
+ * this app's privacy. The answer needs no network and no sign-in. About has its own sheet now
+ * ([AboutSheet]), because it also carries the version and the way to a new build.
  */
 @Composable
 fun PrivacyDialog(onDismiss: () -> Unit) {
@@ -45,32 +46,6 @@ fun PrivacyDialog(onDismiss: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "مفيش أي بيانات بتتبعت لأي مكان تاني.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = VfTheme.colors.weak
-                )
-            }
-        }
-    )
-}
-
-@Composable
-fun AboutDialog(version: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("تمام") } },
-        title = { Text("عن التطبيق") },
-        text = {
-            Column {
-                Text("My Vodafone", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "تطبيق غير رسمي بيقرا بيانات خطك من موقع ڤودافون مصر ويعرضها في مكان واحد. " +
-                        "مش تابع لڤودافون ومش بديل عن موقعها.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "الإصدار v$version",
                     style = MaterialTheme.typography.bodyMedium,
                     color = VfTheme.colors.weak
                 )
