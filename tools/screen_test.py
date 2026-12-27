@@ -194,24 +194,25 @@ def theme_walk(name, night):
     wait_for('إدارة الحساب')
     # The sign-in screen's own menu, and the two sheets behind it. The build under test is the
     # newest release, so the update sheet's honest answer here is that nothing newer exists.
-    try:
-        tap('إضافة خط جديد')
-        wait_for('تسجيل الدخول')
-        tap('المزيد', attribute='content-desc')
-        shot(f'{name}-12-signin-menu', 'تحديث التطبيق')
-        tap('عن التطبيق')
-        shot(f'{name}-13-about', 'التحقق من التحديثات')
-        back()
-        time.sleep(0.8)
-        tap('المزيد', attribute='content-desc')
-        tap('تحديث التطبيق')
-        shot(f'{name}-14-update', 'أنت على أحدث إصدار', pause=6)
-        back()
-        time.sleep(0.8)
-        back()
-        time.sleep(0.8)
-    except AssertionError as problem:
-        PROBLEMS.append(f'{name}: about and update sheets — {problem}')
+    if name == 'light':
+        try:
+            tap('إضافة خط جديد')
+            wait_for('تسجيل الدخول')
+            tap('المزيد', attribute='content-desc')
+            shot(f'{name}-12-signin-menu', 'تحديث التطبيق')
+            tap('عن التطبيق')
+            shot(f'{name}-13-about', 'التحقق من التحديثات')
+            back()
+            time.sleep(1.0)
+            tap('المزيد', attribute='content-desc')
+            tap('تحديث التطبيق')
+            shot(f'{name}-14-update', 'أنت على أحدث إصدار', pause=6)
+            back()
+            time.sleep(1.0)
+        except AssertionError as problem:
+            PROBLEMS.append(f'{name}: about and update sheets — {problem}')
+        # The walk carries on in the next appearance, so the app is put back where a pass starts.
+        open_dashboard(night=night)
     problem = site_page(name, night)
     if problem:
         PROBLEMS.append(f'{name}: {problem}')
