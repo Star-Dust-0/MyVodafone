@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -89,6 +90,7 @@ fun MoreScreen(
     onPinWidget: (() -> Unit)? = null,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
+    onCheckUpdate: () -> Unit,
     onSignOut: () -> Unit,
     insets: PaddingValues = PaddingValues(0.dp)
 ) {
@@ -226,6 +228,13 @@ fun MoreScreen(
                 ListRow(Icons.Filled.Shield, "المساعدة والخصوصية", onClick = onPrivacy)
                 RowDivider()
                 ListRow(Icons.Filled.Star, "عن التطبيق والإصدار", trailing = version, onClick = onAbout)
+                RowDivider()
+                ListRow(
+                    Icons.Filled.SystemUpdate,
+                    "تحديث التطبيق",
+                    subtitle = "التحقق من وجود إصدار جديد",
+                    onClick = onCheckUpdate
+                )
                 if (diagnostics.isNotBlank()) {
                     RowDivider()
                     ListRow(Icons.Filled.Info, "تشخيص آخر اتصال", subtitle = "اضغط للعرض", onClick = onAbout)
