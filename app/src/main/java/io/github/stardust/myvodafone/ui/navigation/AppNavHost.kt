@@ -1,5 +1,6 @@
 package io.github.stardust.myvodafone.ui.navigation
 
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -21,11 +22,14 @@ import io.github.stardust.myvodafone.BuildConfig
 import io.github.stardust.myvodafone.core.format.LoginMessages
 import io.github.stardust.myvodafone.core.format.PhoneNumbers
 import io.github.stardust.myvodafone.ui.DashboardViewModel
-import io.github.stardust.myvodafone.ui.components.AboutDialog
+import io.github.stardust.myvodafone.core.update.AppUpdater
+import io.github.stardust.myvodafone.core.update.InstallLaunchResult
+import io.github.stardust.myvodafone.ui.components.AboutSheet
 import io.github.stardust.myvodafone.ui.components.DashboardShimmer
 import io.github.stardust.myvodafone.ui.components.LineSwitcherSheet
 import io.github.stardust.myvodafone.ui.components.PrivacyDialog
 import io.github.stardust.myvodafone.ui.components.RecoveryScreen
+import io.github.stardust.myvodafone.ui.components.UpdateSheet
 import io.github.stardust.myvodafone.ui.screens.home.HomeScreen
 import io.github.stardust.myvodafone.ui.screens.more.MoreScreen
 import io.github.stardust.myvodafone.ui.screens.plan.PlanScreen
@@ -68,6 +72,7 @@ private object Routes {
 @Composable
 fun AppNavHost(viewModel: DashboardViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val preferences = viewModel.preferences
     val nav = rememberNavController()
     val context = LocalContext.current
@@ -76,6 +81,8 @@ fun AppNavHost(viewModel: DashboardViewModel) {
     var switchLines by remember { mutableStateOf(false) }
     var showPrivacy by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    // Both the sign-in screen and المزيد open the same two sheets, so there is one of each.
+    var showUpdate by remember { mutableStateOf(false) }
 
     fun openSite(url: String, title: String) {
         nav.navigate(Routes.site(url, title))
@@ -93,6 +100,8 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     diagnostics = state.diagnostics,
                     showDiagnostics = state.showDiagnostics,
                     rememberMe = preferences.remember,
+                    savedAccounts = state.savedAccounts,
+                    activeSessionIds = state.lines.map { it.id }.toSet(),
                     onSignIn = { phone, password, label ->
                         viewModel.signIn(phone, password, label)
                     },
@@ -105,7 +114,16 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     },
                     onForgotPassword = { openSite(SitePages.PORTAL, "نسيت كلمة المرور؟") },
                     onSignUp = { openSite(SitePages.PORTAL, "تسجيل حساب جديد") },
-                    onToggleDiagnostics = viewModel::toggleDiagnostics
+                    onToggleDiagnostics = viewModel::toggleDiagnostics,
+                    onSelectSavedAccount = { saved ->
+                        // Its session is still open, so this is a switch, not a sign-in.
+                        viewModel.selectLine(saved.id)
+                        nav.navigate(Routes.DASHBOARD) { popUpTo(Routes.SIGN_IN) { inclusive = true } }
+                    },
+                    onRenameSavedAccount = viewModel::renameSavedAccount,
+                    onRemoveSavedAccount = viewModel::removeSavedAccount,
+                    onOpenAbout = { showAbout = true },
+                    onOpenUpdate = { showUpdate = true }
                 )
                 // A sign-in that landed moves the app on. The guard is the count of completed sign-ins,
                 // not "is there an account": someone opening this screen from المزيد already has one.
@@ -205,6 +223,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 } else null,
                                 onPrivacy = { showPrivacy = true },
                                 onAbout = { showAbout = true },
+                                onCheckUpdate = { showUpdate = true },
                                 onSignOut = {
                                     viewModel.signOut()
                                     nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
@@ -252,7 +271,38 @@ fun AppNavHost(viewModel: DashboardViewModel) {
         }
 
         if (showPrivacy) PrivacyDialog(onDismiss = { showPrivacy = false })
-        if (showAbout) AboutDialog(version = BuildConfig.VERSION_NAME, onDismiss = { showAbout = false })
+        if (showAbout) {
+            AboutSheet(
+                version = BuildConfig.VERSION_NAME,
+                onCheckUpdates = {
+                    showAbout = false
+                    showUpdate = true
+                },
+                onOpenPrivacy = {
+                    showAbout = false
+                    showPrivacy = true
+                },
+                onOpenGitHub = { openUrl(context, AppUpdater.REPO_URL) },
+                onDismiss = { showAbout = false }
+            )
+        }
+        if (showUpdate) {
+            UpdateSheet(
+                state = updateState,
+                onCheck = { viewModel.checkForUpdates(force = true) },
+                onDownload = viewModel::startUpdateDownload,
+                onCancelDownload = viewModel::cancelUpdateDownload,
+                onInstall = {
+                    val apk = viewModel.readyApk()
+                    if (apk == null) InstallLaunchResult.Failed else AppUpdater.installApk(context, apk)
+                },
+                onOpenReleases = { openUrl(context, AppUpdater.RELEASES_URL) },
+                onDismiss = {
+                    showUpdate = false
+                    viewModel.resetUpdateError()
+                }
+            )
+        }
 
         if (switchLines) {
             LineSwitcherSheet(
@@ -270,7 +320,13 @@ fun AppNavHost(viewModel: DashboardViewModel) {
             )
         }
     }
-    // The context is referenced so the composable keeps a stable reference for future site intents.
-    @Suppress("UNUSED_EXPRESSION")
-    context
+}
+
+/** Opens a page in whatever browser the phone has, for the two addresses that are not the operator's. */
+private fun openUrl(context: android.content.Context, url: String) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
 }
