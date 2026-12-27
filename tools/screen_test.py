@@ -53,11 +53,14 @@ def tap(label, *, attribute='text', choice=None):
     time.sleep(0.3)
 
 
-def shot(name, expected, pause=0.1, attribute='text'):
+def shot(name, expected, pause=0.1, attribute='text', check_focus=True):
     wait_for(expected, attribute=attribute)
     time.sleep(pause)
-    focus = shell('dumpsys', 'window')
-    assert re.search(r'mCurrentFocus=.*' + re.escape(APP), focus), 'App is not foreground'
+    # A sheet is its own dialog window, so the focus check that proves the app is on screen does not
+    # hold for one: the caller says so instead of the check being dropped everywhere.
+    if check_focus:
+        focus = shell('dumpsys', 'window')
+        assert re.search(r'mCurrentFocus=.*' + re.escape(APP), focus), 'App is not foreground'
     data = adb('exec-out', 'screencap', '-p', binary=True)
     assert data[:8] == b'\x89PNG\r\n\x1a\n' and len(data) > 10000, 'Invalid screenshot'
     (EVIDENCE / f'{name}.png').write_bytes(data)
@@ -199,14 +202,14 @@ def theme_walk(name, night):
             tap('إضافة خط جديد')
             wait_for('تسجيل الدخول')
             tap('المزيد', attribute='content-desc')
-            shot(f'{name}-12-signin-menu', 'تحديث التطبيق')
+            shot(f'{name}-12-signin-menu', 'تحديث التطبيق', check_focus=False)
             tap('عن التطبيق')
-            shot(f'{name}-13-about', 'التحقق من التحديثات')
+            shot(f'{name}-13-about', 'التحقق من التحديثات', check_focus=False)
             back()
             time.sleep(1.0)
             tap('المزيد', attribute='content-desc')
             tap('تحديث التطبيق')
-            shot(f'{name}-14-update', 'أنت على أحدث إصدار', pause=6)
+            shot(f'{name}-14-update', 'أنت على أحدث إصدار', pause=6, check_focus=False)
             back()
             time.sleep(1.0)
         except AssertionError as problem:
