@@ -3,7 +3,12 @@ package io.github.stardust.myvodafone.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.stardust.myvodafone.BuildConfig
 import io.github.stardust.myvodafone.core.security.MultiSessionStore
+import io.github.stardust.myvodafone.core.security.SavedAccountMeta
+import io.github.stardust.myvodafone.core.security.SavedAccountsIndex
+import io.github.stardust.myvodafone.core.update.AppUpdater
+import io.github.stardust.myvodafone.core.update.UpdateState
 import io.github.stardust.myvodafone.DemoData
 import io.github.stardust.myvodafone.data.Credentials
 import io.github.stardust.myvodafone.data.LoginError
@@ -20,10 +25,13 @@ import io.github.stardust.myvodafone.domain.model.AccountSnapshot
 import io.github.stardust.myvodafone.domain.model.LineType
 import io.github.stardust.myvodafone.domain.model.QuotaBucket
 import io.github.stardust.myvodafone.domain.model.SavedLine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Everything the screens read, in one place.
@@ -50,7 +58,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         /** The mean of those days, or null while there is nothing to average. */
         val usageAverage: Double? = null,
         /** The allowance the history belongs to, so the chart is drawn in the right unit. */
-        val usageBucket: QuotaBucket? = null
+        val usageBucket: QuotaBucket? = null,
+        /**
+         * The numbers the app remembers, without their passwords, for the sign-in screen. They
+         * outlive a sign-out: what a sign-out forgets is the session, not the number.
+         */
+        val savedAccounts: List<SavedAccountMeta> = emptyList()
     ) {
         val signedIn: Boolean get() = account != null || lines.isNotEmpty()
         val lineLabel: String get() = lines.firstOrNull { it.id == activeLineId }?.label ?: "خطي"
@@ -66,6 +79,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     private var ephemeralCredentials: Credentials? = null
 
     private val settings: SettingsRepository = SettingsRepository.forContext(application)
+    private val savedAccountsIndex: SavedAccountsIndex = SavedAccountsIndex.forContext(application)
     private val store: MultiSessionStore = MultiSessionStore.forContext(application)
     private val cache: AccountCache = AccountCache.forContext(application)
     private val history: UsageHistoryRepository = UsageHistoryRepository.forContext(application)
@@ -75,25 +89,43 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     val preferences: SettingsRepository get() = settings
 
+    /** What the updater is doing, so the update sheet draws the state instead of guessing it. */
+    private val _updateState = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
+
+    private var downloadJob: Job? = null
+
+    /** The release the sheet is offering, kept so a cancelled download can go back to it. */
+    private var offeredUpdate: UpdateState.Available? = null
+
     init {
         // v1.0.4 kept one session in its own file; carry it over before anything reads the store.
         store.migrateFromV1IfNeeded(
             legacy = { MultiSessionStore.legacyPayload(application) },
             forget = { MultiSessionStore.forgetLegacy(application) }
         )
+        // The saved numbers the sign-in screen draws: the index itself, plus every line the session
+        // store already holds, so upgrading from v2.0.2 does not cost the person their numbers.
+        val snapshot = store.load()
+        var saved = savedAccountsIndex.list()
+        for (line in snapshot.lines) {
+            if (saved.none { it.id == line.id }) {
+                saved = savedAccountsIndex.upsert(line.phone, line.label, line.lineType, line.addedAt)
+            }
+        }
         if (DemoData.enabled()) {
             // Debug builds only: the screens are exercised on an emulator without a real line.
             val account = DemoData.account()
-            _state.value = UiState(account = account, firstLoad = false)
+            _state.value = UiState(account = account, firstLoad = false, savedAccounts = saved)
             keep(account)
         } else {
-            val snapshot = store.load()
             val cached = cache.load()
             _state.value = _state.value.copy(
                 account = cached,
                 lines = snapshot.lines,
                 activeLineId = snapshot.activeLineId,
-                firstLoad = cached == null
+                firstLoad = cached == null,
+                savedAccounts = saved
             )
             keep(cached)
             if (snapshot.lines.isNotEmpty()) refresh()
@@ -129,7 +161,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     addedAt = System.currentTimeMillis()
                 )
                 val snapshot = store.saveLine(line)
-                _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+                val saved = savedAccountsIndex.upsert(credentials.phone, line.label, account.lineType)
+                _state.value = _state.value.copy(
+                    lines = snapshot.lines,
+                    activeLineId = snapshot.activeLineId,
+                    savedAccounts = saved
+                )
             } else if (credentials != null) {
                 // Not written to disk, but still the session this process reads with.
                 ephemeralCredentials = credentials
@@ -184,11 +221,19 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             cache.save(account)
+            // A reading is a use of this number, and it is the reading that knows what kind of line
+            // it is: the saved index follows both without touching a name the person typed.
+            val saved = if (line != null) {
+                savedAccountsIndex.upsert(line.phone, "", account.lineType)
+            } else {
+                _state.value.savedAccounts
+            }
             _state.value = _state.value.copy(
                 account = account,
                 busy = false,
                 firstLoad = false,
-                failure = null
+                failure = null,
+                savedAccounts = saved
             )
             keep(account)
         }
@@ -203,7 +248,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             lines = snapshot.lines,
             activeLineId = snapshot.activeLineId,
             account = null,
-            firstLoad = true
+            firstLoad = true,
+            savedAccounts = savedAccountsIndex.touch(id)
         )
         cache.clear()
         refresh()
@@ -226,7 +272,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         cache.clear()
         ephemeralCredentials = null
         api.forgetSession()
-        _state.value = UiState(lines = emptyList(), firstLoad = false)
+        // The sessions go; the numbers stay, so the next sign-in is a password and not a number too.
+        _state.value = UiState(lines = emptyList(), firstLoad = false, savedAccounts = _state.value.savedAccounts)
     }
 
     /**
@@ -248,6 +295,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             lines = snapshot.lines
             activeId = snapshot.activeLineId
         }
+        val saved = savedAccountsIndex.upsert(account.phone, active?.label.orEmpty(), account.lineType)
         _state.value = current.copy(
             account = account,
             busy = false,
@@ -255,7 +303,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             failure = null,
             lines = lines,
             activeLineId = activeId,
-            signInCount = current.signInCount + 1
+            signInCount = current.signInCount + 1,
+            savedAccounts = saved
         )
         keep(account)
     }
@@ -277,8 +326,106 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             addedAt = System.currentTimeMillis()
         )
         val snapshot = store.saveLine(line)
-        _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
+        val saved = savedAccountsIndex.upsert(credentials.phone, line.label, LineType.FLEX)
+        _state.value = _state.value.copy(
+            lines = snapshot.lines,
+            activeLineId = snapshot.activeLineId,
+            savedAccounts = saved
+        )
     }
+
+    /** True when this number is a line the app already holds a session for. */
+    fun hasActiveSession(id: String): Boolean = _state.value.lines.any { it.id == id }
+
+    /** Renames a saved number, on the line itself too when that line is a session the app keeps. */
+    fun renameSavedAccount(id: String, newLabel: String) {
+        val saved = savedAccountsIndex.rename(id, newLabel)
+        val line = _state.value.lines.firstOrNull { it.id == id }
+        if (line == null) {
+            _state.value = _state.value.copy(savedAccounts = saved)
+            return
+        }
+        val snapshot = store.saveLine(line.copy(label = newLabel.trim().ifBlank { line.label }))
+        _state.value = _state.value.copy(
+            lines = snapshot.lines,
+            activeLineId = snapshot.activeLineId,
+            savedAccounts = saved
+        )
+    }
+
+    /** Drops a saved number, and the session under it when one is open. */
+    fun removeSavedAccount(id: String) {
+        val saved = savedAccountsIndex.remove(id)
+        if (_state.value.lines.none { it.id == id }) {
+            _state.value = _state.value.copy(savedAccounts = saved)
+            return
+        }
+        val snapshot = store.remove(id)
+        if (snapshot.lines.isEmpty()) {
+            ephemeralCredentials = null
+            cache.clear()
+        }
+        _state.value = _state.value.copy(
+            lines = snapshot.lines,
+            activeLineId = snapshot.activeLineId,
+            account = if (snapshot.lines.isEmpty()) null else _state.value.account,
+            savedAccounts = saved
+        )
+    }
+
+    /** Asks GitHub for the latest release and says what it means for this build. */
+    fun checkForUpdates(force: Boolean = false) {
+        if (!force && _updateState.value is UpdateState.Checking) return
+        _updateState.value = UpdateState.Checking
+        viewModelScope.launch {
+            val result = AppUpdater.check(BuildConfig.VERSION_NAME)
+            offeredUpdate = result as? UpdateState.Available
+            _updateState.value = result
+        }
+    }
+
+    /** Downloads the offered release into the app's cache, reporting progress as it goes. */
+    fun startUpdateDownload() {
+        val available = offeredUpdate ?: return
+        if (downloadJob?.isActive == true) return
+        val context = getApplication<Application>()
+        _updateState.value = UpdateState.Downloading(available.latestVersion, null, 0L, available.apkSizeBytes)
+        downloadJob = viewModelScope.launch {
+            try {
+                val file = AppUpdater.downloadApk(context, available) { done, total ->
+                    _updateState.value = UpdateState.Downloading(
+                        latestVersion = available.latestVersion,
+                        progress = if (total > 0) done.toFloat() / total else null,
+                        downloadedBytes = done,
+                        totalBytes = total
+                    )
+                }
+                _updateState.value = UpdateState.ReadyToInstall(available.latestVersion, file)
+            } catch (cancelled: CancellationException) {
+                // The person asked for it to stop: the offer is still there to start again from.
+                _updateState.value = available
+                throw cancelled
+            } catch (failed: Exception) {
+                _updateState.value = UpdateState.Error(
+                    failed.message ?: "التحديث ماقدرش ينزل. جرّب تاني."
+                )
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _updateState.value = offeredUpdate ?: UpdateState.Idle
+    }
+
+    /** Clears a failed check so the next visit to the sheet asks again instead of showing the error. */
+    fun resetUpdateError() {
+        if (_updateState.value is UpdateState.Error) _updateState.value = UpdateState.Idle
+    }
+
+    /** The APK waiting to be installed, when the sheet has one. */
+    fun readyApk(): File? = (_updateState.value as? UpdateState.ReadyToInstall)?.apkFile
 
     private fun activeLine(): SavedLine? {
         val current = _state.value
