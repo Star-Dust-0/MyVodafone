@@ -25,7 +25,10 @@ import io.github.stardust.myvodafone.domain.model.AccountSnapshot
 import io.github.stardust.myvodafone.domain.model.LineType
 import io.github.stardust.myvodafone.domain.model.QuotaBucket
 import io.github.stardust.myvodafone.domain.model.SavedLine
+import io.github.stardust.myvodafone.widget.AllowanceWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +52,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val busy: Boolean = false,
         val firstLoad: Boolean = true,
         val failure: LoginError? = null,
+        /**
+         * A failure of a dashboard read that left the last reading on screen. Kept apart from
+         * [failure] so a transient refresh error does not follow the person to the sign-in screen,
+         * and a sign-in error does not follow them back to the dashboard.
+         */
+        val refreshFailure: LoginError? = null,
+        /** The line whose session just ended, so the sign-in screen can fill its number in. */
+        val expiredLine: SavedAccountMeta? = null,
+        /** Moves every time a session ends and no session is left behind, so navigation can react. */
+        val sessionInvalidatedCount: Int = 0,
+        /** A newer release is out, said as a dot rather than a dialog. */
+        val updateBadge: Boolean = false,
         val diagnostics: String = "",
         val showDiagnostics: Boolean = false,
         /** How many sign-ins have completed in this process, so the sign-in screen knows to move on. */
@@ -119,7 +134,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             _state.value = UiState(account = account, firstLoad = false, savedAccounts = saved)
             keep(account)
         } else {
-            val cached = cache.load()
+            // The reading belongs to the line it came from, so the app opens on the active line's own
+            // figures rather than on whichever line was read last.
+            val cached = cache.load(snapshot.activeLineId ?: snapshot.lines.firstOrNull()?.id)
             _state.value = _state.value.copy(
                 account = cached,
                 lines = snapshot.lines,
@@ -130,6 +147,12 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             keep(cached)
             if (snapshot.lines.isNotEmpty()) refresh()
         }
+        // An installer that has already been applied has no reason to keep the device's space.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { AppUpdater.cleanStaleApks(application) }
+        }
+        // Once a day, quietly: a dot when there is a new release, and never a dialog nobody asked for.
+        checkForUpdatesQuietly()
     }
 
     /** Signs in with the number and password the person typed, and keeps the line under its label. */
@@ -171,12 +194,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 // Not written to disk, but still the session this process reads with.
                 ephemeralCredentials = credentials
             }
-            cache.save(account)
+            cache.save(credentials?.phone ?: account.phone, account)
             _state.value = _state.value.copy(
                 account = account,
                 busy = false,
                 firstLoad = false,
                 failure = null,
+                refreshFailure = null,
+                expiredLine = null,
                 diagnostics = "",
                 signInCount = _state.value.signInCount + 1
             )
@@ -196,12 +221,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             val outcome = repository.refresh(credentials).await()
             val account = outcome.account
             if (account == null) {
-                _state.value = _state.value.copy(
-                    busy = false,
-                    firstLoad = false,
-                    failure = outcome.error,
-                    diagnostics = outcome.diagnostics.render()
-                )
+                onRefreshFailed(line, outcome)
                 return@launch
             }
             val renewed = outcome.credentials
@@ -220,7 +240,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                     _state.value = _state.value.copy(lines = snapshot.lines, activeLineId = snapshot.activeLineId)
                 }
             }
-            cache.save(account)
+            cache.save(line?.id ?: account.phone, account)
             // A reading is a use of this number, and it is the reading that knows what kind of line
             // it is: the saved index follows both without touching a name the person typed.
             val saved = if (line != null) {
@@ -233,10 +253,45 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
                 busy = false,
                 firstLoad = false,
                 failure = null,
+                refreshFailure = null,
                 savedAccounts = saved
             )
             keep(account)
         }
+    }
+
+    /**
+     * A refresh that produced no reading.
+     *
+     * <p>An ended session signs that one line out cleanly: its dead token and its reading go, the
+     * number stays saved, and the app moves to the sign-in screen with the number already filled in.
+     * Anything else - offline, the operator's server, the edge refusing the client - keeps the last
+     * reading on screen and says so in a line the person can retry or dismiss.
+     */
+    private fun onRefreshFailed(line: SavedLine?, outcome: VodafoneApiClient.Outcome) {
+        val error = outcome.error ?: LoginError.SITE
+        val current = _state.value
+        if (error == LoginError.SESSION_EXPIRED) {
+            val expiry = SessionLifecycle.expire(
+                current = current,
+                lineId = line?.id,
+                store = store,
+                index = savedAccountsIndex,
+                cache = cache,
+                diagnostics = outcome.diagnostics.render()
+            )
+            ephemeralCredentials = null
+            api.forgetSession()
+            if (line != null) widgets.remove(line.id)
+            _state.value = expiry.state
+            updateWidgets()
+            return
+        }
+        _state.value = SessionLifecycle.afterTransientFailure(
+            current = current,
+            error = error,
+            diagnostics = outcome.diagnostics.render()
+        )
     }
 
     /** Switches which line the screens read. */
@@ -244,36 +299,73 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val snapshot = store.setActive(id)
         // A session for another line is not this line's session.
         ephemeralCredentials = null
+        // The line's own reading is already here, so a switch shows figures instead of a shimmer and
+        // the read that follows only corrects them.
+        val cached = cache.load(id)
         _state.value = _state.value.copy(
             lines = snapshot.lines,
             activeLineId = snapshot.activeLineId,
-            account = null,
-            firstLoad = true,
+            account = cached,
+            firstLoad = cached == null,
+            failure = null,
+            refreshFailure = null,
             savedAccounts = savedAccountsIndex.touch(id)
         )
-        cache.clear()
+        if (cached != null) keep(cached)
         refresh()
     }
 
     fun removeLine(id: String) {
         val snapshot = store.remove(id)
         if (snapshot.lines.isEmpty()) ephemeralCredentials = null
+        cache.clear(id)
+        widgets.remove(id)
         _state.value = _state.value.copy(
             lines = snapshot.lines,
             activeLineId = snapshot.activeLineId,
             account = if (snapshot.lines.isEmpty()) null else _state.value.account
         )
-        if (snapshot.lines.isEmpty()) cache.clear()
+        updateWidgets()
     }
 
     /** Forgets the session on this phone, for a sign-out. */
     fun signOut() {
         store.clear()
-        cache.clear()
+        cache.clearAll()
+        // A widget is not allowed to outlive the session it draws: it says so until the next sign-in.
+        widgets.removeAll()
         ephemeralCredentials = null
         api.forgetSession()
         // The sessions go; the numbers stay, so the next sign-in is a password and not a number too.
         _state.value = UiState(lines = emptyList(), firstLoad = false, savedAccounts = _state.value.savedAccounts)
+        updateWidgets()
+    }
+
+    /** Dismisses the dashboard's warning line about a read that failed without ending the session. */
+    fun clearRefreshFailure() {
+        if (_state.value.refreshFailure != null) {
+            _state.value = _state.value.copy(refreshFailure = null)
+        }
+    }
+
+    /** The sign-in screen has taken the number of the line whose session ended. */
+    fun consumeExpiredLine() {
+        if (_state.value.expiredLine != null) {
+            _state.value = _state.value.copy(expiredLine = null)
+        }
+    }
+
+    /**
+     * Coming back to the app.
+     *
+     * <p>Opening the app the next morning from the recent list does not run the launch code, so this
+     * is what notices a session that died overnight: an old reading, or a token that has already
+     * expired, is read again, which either brings fresh figures or moves cleanly to the sign-in screen.
+     */
+    fun onAppResumed() {
+        val current = _state.value
+        if (!SessionLifecycle.shouldRefreshOnResume(current, activeLine(), settings.autoRefresh)) return
+        refresh()
     }
 
     /**
@@ -285,7 +377,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
      * the reading does and the line was saved with the default one.
      */
     fun adoptReading(account: AccountSnapshot) {
-        cache.save(account)
+        val activeForCache = _state.value.lines.firstOrNull { it.id == _state.value.activeLineId }
+        cache.save(activeForCache?.id ?: account.phone, account)
         val current = _state.value
         val active = current.lines.firstOrNull { it.id == current.activeLineId } ?: current.lines.firstOrNull()
         var lines = current.lines
@@ -361,9 +454,10 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val snapshot = store.remove(id)
+        cache.clear(id)
+        widgets.remove(id)
         if (snapshot.lines.isEmpty()) {
             ephemeralCredentials = null
-            cache.clear()
         }
         _state.value = _state.value.copy(
             lines = snapshot.lines,
@@ -371,6 +465,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             account = if (snapshot.lines.isEmpty()) null else _state.value.account,
             savedAccounts = saved
         )
+        updateWidgets()
     }
 
     /** Asks GitHub for the latest release and says what it means for this build. */
@@ -381,6 +476,33 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             val result = AppUpdater.check(BuildConfig.VERSION_NAME)
             offeredUpdate = result as? UpdateState.Available
             _updateState.value = result
+            // The dot and the sheet agree: a release the quiet check found is the one the sheet offers.
+            _state.value = _state.value.copy(updateBadge = result is UpdateState.Available)
+        }
+    }
+
+    /**
+     * The once-a-day check nobody asked for: no sheet, no dialog, only a dot when there is something.
+     *
+     * <p>It keeps the last time it ran, so opening the app ten times in a morning costs one request.
+     */
+    private fun checkForUpdatesQuietly() {
+        val now = System.currentTimeMillis()
+        val last = settings.lastUpdateCheckMillis()
+        if (last > 0L && now - last < UPDATE_CHECK_INTERVAL_MS) return
+        settings.updateLastUpdateCheck(now)
+        viewModelScope.launch {
+            val result = runCatching { AppUpdater.check(BuildConfig.VERSION_NAME) }.getOrNull() ?: return@launch
+            val available = result as? UpdateState.Available
+            offeredUpdate = available ?: offeredUpdate
+            _state.value = _state.value.copy(updateBadge = available != null)
+        }
+    }
+
+    /** Redraws every widget after the sessions behind them changed. */
+    private fun updateWidgets() {
+        viewModelScope.launch {
+            runCatching { AllowanceWidget().updateAll(getApplication()) }
         }
     }
 
@@ -461,4 +583,9 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun credentialsOf(line: SavedLine) =
         Credentials(line.phone, line.accessToken, line.refreshToken, line.expiresAt)
+
+    private companion object {
+        /** A day between the quiet update checks. */
+        const val UPDATE_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    }
 }

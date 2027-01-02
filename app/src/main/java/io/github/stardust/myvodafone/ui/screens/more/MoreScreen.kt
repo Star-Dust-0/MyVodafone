@@ -76,6 +76,8 @@ fun MoreScreen(
     autoRefresh: Boolean,
     diagnostics: String,
     version: String,
+    /** A newer release is out: a dot on the row, never a dialog nobody asked for. */
+    updateBadge: Boolean = false,
     onRefresh: () -> Unit,
     onOpenSite: () -> Unit,
     onNearestStore: () -> Unit,
@@ -96,6 +98,32 @@ fun MoreScreen(
 ) {
     val context = LocalContext.current
     var confirmingSignOut by remember { mutableStateOf(false) }
+    // A line's delete is a tap away from a thumb resting on the row, so it asks first.
+    var confirmingRemoval by remember { mutableStateOf<SavedLine?>(null) }
+    // The diagnostics card is long and only interesting when something went wrong: the row opens it.
+    var showDiagnostics by remember { mutableStateOf(false) }
+    val removing = confirmingRemoval
+    if (removing != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingRemoval = null },
+            title = { Text("حذف الخط؟") },
+            text = {
+                Text(
+                    (removing.label.ifBlank { PhoneNumbers.format(removing.phone) }) +
+                        " هيتشال من التطبيق، وجلسته هتتقفل."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingRemoval = null
+                    onRemoveLine(removing.id)
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingRemoval = null }) { Text("إلغاء") }
+            }
+        )
+    }
     if (confirmingSignOut) {
         AlertDialog(
             onDismissRequest = { confirmingSignOut = false },
@@ -132,7 +160,7 @@ fun MoreScreen(
                         active = line.id == activeId,
                         onSelect = { onSelectLine(line.id) },
                         onCopy = { copyNumber(context, line.phone) },
-                        onRemove = { onRemoveLine(line.id) }
+                        onRemove = { confirmingRemoval = line }
                     )
                 }
                 if (lines.isNotEmpty()) RowDivider()
@@ -232,12 +260,18 @@ fun MoreScreen(
                 ListRow(
                     Icons.Filled.SystemUpdate,
                     "تحديث التطبيق",
-                    subtitle = "التحقق من وجود إصدار جديد",
+                    subtitle = if (updateBadge) "تحديث جديد متاح" else "التحقق من وجود إصدار جديد",
+                    badge = updateBadge,
                     onClick = onCheckUpdate
                 )
                 if (diagnostics.isNotBlank()) {
                     RowDivider()
-                    ListRow(Icons.Filled.Info, "تشخيص آخر اتصال", subtitle = "اضغط للعرض", onClick = onAbout)
+                    ListRow(
+                        Icons.Filled.Info,
+                        "تشخيص آخر اتصال",
+                        subtitle = if (showDiagnostics) "اضغط للإخفاء" else "اضغط للعرض",
+                        onClick = { showDiagnostics = !showDiagnostics }
+                    )
                 }
                 RowDivider()
                 ListRow(
@@ -248,14 +282,25 @@ fun MoreScreen(
                 )
             }
         }
-        if (diagnostics.isNotBlank()) {
+        if (diagnostics.isNotBlank() && showDiagnostics) {
             item {
                 VfCard {
                     Column(Modifier.padding(16.dp)) {
-                        Text("تشخيص آخر اتصال", style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "تشخيص آخر اتصال",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            // The card is the one place the redacted shape of the payload can leave the
+                            // app, so the copy is next to it instead of a long-press nobody finds.
+                            TextButton(onClick = { copyDiagnostics(context, diagnostics) }) {
+                                Text("نسخ التشخيص")
+                            }
+                        }
                         Spacer(Modifier.height(6.dp))
-                        // Selectable, so the redacted shape of the payload can be copied out of the
-                        // dialog whole instead of being read off the screen and typed again.
+                        // Selectable, so the redacted shape of the payload can be copied out whole
+                        // instead of being read off the screen and typed again.
                         SelectionContainer {
                             Text(
                                 text = diagnostics,
@@ -350,4 +395,9 @@ private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun copyNumber(context: Context, phone: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText("رقم الخط", phone))
+}
+
+private fun copyDiagnostics(context: Context, diagnostics: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    clipboard.setPrimaryClip(ClipData.newPlainText("تشخيص آخر اتصال", diagnostics))
 }

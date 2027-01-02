@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.stardust.myvodafone.core.theme.MyVodafoneTheme
+import io.github.stardust.myvodafone.data.settings.SettingsRepository
 import io.github.stardust.myvodafone.notifications.AllowanceNotifier
 import io.github.stardust.myvodafone.ui.DashboardViewModel
 import io.github.stardust.myvodafone.ui.navigation.AppNavHost
@@ -46,8 +47,13 @@ class MainActivity : ComponentActivity() {
             }
         }
         // The six-hourly read is scheduled once and kept across launches, and the channel exists
-        // before anything posts to it.
-        UsageSyncWorker.schedule(this)
+        // before anything posts to it. Whether it is scheduled at all is the person's choice in المزيد:
+        // turning the automatic read off has to cancel the work, not only record a preference.
+        if (SettingsRepository.forContext(this).autoRefresh) {
+            UsageSyncWorker.schedule(this)
+        } else {
+            UsageSyncWorker.cancel(this)
+        }
         AllowanceNotifier(this).ensureChannel()
         askForNotificationPermission()
         setContent {

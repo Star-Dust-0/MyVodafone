@@ -265,6 +265,30 @@ object AppUpdater {
     }
 
     /**
+     * Deletes installers left behind in the app's cache.
+     *
+     * <p>An update that has been applied leaves the APK it came from in `cacheDir/updates`, and a
+     * cancelled download leaves a `.part`. Neither is any use afterwards, and on a phone short of
+     * space they are the difference between an update and a failed one. Run at launch, before any
+     * download has started, so it can never take the file the app is about to install.
+     *
+     * @return how many files were removed.
+     */
+    fun cleanStaleApks(context: Context): Int {
+        val directory = File(context.cacheDir, "updates")
+        if (!directory.isDirectory) return 0
+        var removed = 0
+        directory.listFiles()?.forEach { stale ->
+            if (!stale.isFile) return@forEach
+            val name = stale.name
+            if (name.endsWith(".apk", ignoreCase = true) || name.endsWith(".part", ignoreCase = true)) {
+                if (stale.delete()) removed++
+            }
+        }
+        return removed
+    }
+
+    /**
      * Hands the downloaded APK to Android's own installer.
      *
      * <p>Android 8 and later wants the person to allow installs from this app once. When that is

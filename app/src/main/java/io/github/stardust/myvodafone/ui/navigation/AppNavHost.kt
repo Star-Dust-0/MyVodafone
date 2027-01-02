@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -21,6 +24,7 @@ import androidx.navigation.navArgument
 import io.github.stardust.myvodafone.BuildConfig
 import io.github.stardust.myvodafone.core.format.LoginMessages
 import io.github.stardust.myvodafone.core.format.PhoneNumbers
+import io.github.stardust.myvodafone.data.LoginError
 import io.github.stardust.myvodafone.ui.DashboardViewModel
 import io.github.stardust.myvodafone.core.update.AppUpdater
 import io.github.stardust.myvodafone.core.update.InstallLaunchResult
@@ -38,6 +42,7 @@ import io.github.stardust.myvodafone.ui.screens.signin.BrowserSignInDialog
 import io.github.stardust.myvodafone.ui.screens.signin.SignInScreen
 import io.github.stardust.myvodafone.ui.screens.site.SiteWebViewScreen
 import io.github.stardust.myvodafone.widget.WidgetPin
+import io.github.stardust.myvodafone.work.UsageSyncWorker
 
 /** The site pages the app opens for anything that changes the account. */
 object SitePages {
@@ -88,6 +93,10 @@ fun AppNavHost(viewModel: DashboardViewModel) {
         nav.navigate(Routes.site(url, title))
     }
 
+    // Coming back to the app is a moment worth checking: a session that died overnight is noticed
+    // here, on the screen the person is actually looking at, instead of when they next pull to refresh.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onAppResumed() }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         NavHost(
             navController = nav,
@@ -102,6 +111,9 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                     rememberMe = preferences.remember,
                     savedAccounts = state.savedAccounts,
                     activeSessionIds = state.lines.map { it.id }.toSet(),
+                    prefillAccount = state.expiredLine,
+                    onPrefillConsumed = viewModel::consumeExpiredLine,
+                    updateBadge = state.updateBadge,
                     onSignIn = { phone, password, label ->
                         viewModel.signIn(phone, password, label)
                     },
@@ -136,6 +148,15 @@ fun AppNavHost(viewModel: DashboardViewModel) {
             }
 
             composable(Routes.DASHBOARD) {
+                // A session that has ended moves the app to the sign-in screen and leaves no dashboard
+                // behind to come back to. The count is what changes, not the account: a dashboard read
+                // can be empty for a dozen harmless reasons and none of them should sign anyone out.
+                val invalidatedAt = remember { state.sessionInvalidatedCount }
+                LaunchedEffect(state.sessionInvalidatedCount) {
+                    if (state.sessionInvalidatedCount > invalidatedAt) {
+                        nav.navigate(Routes.SIGN_IN) { popUpTo(Routes.DASHBOARD) { inclusive = true } }
+                    }
+                }
                 val account = state.account
                 when {
                     account == null && state.busy -> DashboardShimmer()
@@ -156,12 +177,18 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                         }
                     )
                     else -> DashboardScaffold(
+                        moreBadge = state.updateBadge,
                         home = { insets ->
                             HomeScreen(
                                 account = account,
                                 lineLabel = state.lineLabel,
                                 busy = state.busy,
                                 linesCount = state.lines.size,
+                                refreshError = LoginMessages.of(state.refreshFailure),
+                                onDismissError = viewModel::clearRefreshFailure,
+                                onOpenBrowserSignIn = if (state.refreshFailure == LoginError.BLOCKED) {
+                                    { browserPhone = account.phone; browserSignIn = true }
+                                } else null,
                                 onRefresh = viewModel::refresh,
                                 onSwitchLine = { switchLines = true },
                                 onManagePlan = { openSite(SitePages.PLAN, "إدارة الباقة") },
@@ -203,6 +230,7 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 notifications = preferences.notifications,
                                 diagnostics = state.diagnostics,
                                 version = BuildConfig.VERSION_NAME,
+                                updateBadge = state.updateBadge,
                                 onRefresh = viewModel::refresh,
                                 onOpenSite = { openSite(SitePages.HOME, "موقع ڤودافون") },
                                 onNearestStore = { openSite(SitePages.STORES, "محدد الفروع") },
@@ -213,7 +241,11 @@ fun AppNavHost(viewModel: DashboardViewModel) {
                                 },
                                 onThemeMode = preferences::setThemeMode,
                                 onDynamicColor = preferences::updateDynamicColor,
-                                onAutoRefresh = preferences::updateAutoRefresh,
+                                onAutoRefresh = { enabled ->
+                                    preferences.updateAutoRefresh(enabled)
+                                    // The switch is the schedule: off cancels the work, on puts it back.
+                                    if (enabled) UsageSyncWorker.schedule(context) else UsageSyncWorker.cancel(context)
+                                },
                                 onNotifications = preferences::updateNotifications,
                                 // Debug builds only: the screen test and a device check need a way
                                 // to ask for the widget that does not depend on dragging it out of

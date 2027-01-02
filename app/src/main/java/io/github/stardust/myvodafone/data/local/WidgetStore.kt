@@ -92,6 +92,26 @@ class WidgetStore private constructor(private val prefs: SharedPreferences) {
         return WidgetSnapshot.from(prefs.getString(KEY_DATA + lineId, null))
     }
 
+    /**
+     * Forgets one line's figures, so a widget bound to it stops drawing a session that is over.
+     *
+     * <p>The binding stays: the widget still belongs to that line, and it says so plainly until the
+     * line is signed in to again.
+     */
+    fun remove(lineId: String) {
+        if (lineId.isBlank()) return
+        prefs.edit().remove(KEY_DATA + lineId).apply()
+    }
+
+    /** Forgets every line's figures: what a sign-out does. */
+    fun removeAll() {
+        val edit = prefs.edit()
+        for (key in prefs.all.keys) {
+            if (key.startsWith(KEY_DATA)) edit.remove(key)
+        }
+        edit.apply()
+    }
+
     /** The line a widget draws: the one it is bound to, or the one the app last showed. */
     fun resolvedLine(widgetId: Int, fallback: String?): String? = lineFor(widgetId) ?: fallback
 

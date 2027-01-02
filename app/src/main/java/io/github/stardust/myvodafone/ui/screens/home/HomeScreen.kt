@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -31,6 +33,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +58,7 @@ import io.github.stardust.myvodafone.ui.components.RowDivider
 import io.github.stardust.myvodafone.ui.components.SectionTitle
 import io.github.stardust.myvodafone.ui.components.StatusBadge
 import io.github.stardust.myvodafone.ui.components.VfCard
+import kotlinx.coroutines.delay
 
 /**
  * The home screen: which line this is, what is left of it, the balance, and the four things people
@@ -74,9 +82,23 @@ fun HomeScreen(
     onTransfer: () -> Unit,
     onNearestStore: () -> Unit,
     onOpenSite: () -> Unit,
+    /** What went wrong on the last read, when the figures on screen are still the last good ones. */
+    refreshError: String? = null,
+    onDismissError: () -> Unit = {},
+    /** Offered with a refusal from the edge, which is the one failure the browser route fixes. */
+    onOpenBrowserSignIn: (() -> Unit)? = null,
     insets: PaddingValues = PaddingValues(0.dp)
 ) {
     val primary = account.primaryBucket()
+    // "آخر تحديث" has to keep meaning what it says while the app stays open, so the sentence is
+    // recomputed once a minute rather than frozen at the age it had when the screen was drawn.
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
     PullToRefreshBox(
         isRefreshing = busy,
         onRefresh = onRefresh,
@@ -91,7 +113,17 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Header(account, lineLabel, linesCount, busy, onRefresh, onSwitchLine) }
+            item { Header(account, lineLabel, linesCount, busy, onRefresh, onSwitchLine, nowMillis) }
+            if (refreshError != null) {
+                item {
+                    RefreshWarning(
+                        message = refreshError,
+                        onRetry = onRefresh,
+                        onOpenBrowser = onOpenBrowserSignIn,
+                        onDismiss = onDismissError
+                    )
+                }
+            }
             item {
                 if (primary == null) {
                     NoAllowanceCard(account)
@@ -124,7 +156,8 @@ private fun Header(
     linesCount: Int,
     busy: Boolean,
     onRefresh: () -> Unit,
-    onSwitchLine: () -> Unit
+    onSwitchLine: () -> Unit,
+    nowMillis: Long
 ) {
     VfCard {
         Row(
@@ -157,7 +190,7 @@ private fun Header(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "آخر تحديث: " + RelativeTime.since(account.readAtMillis),
+                        text = "آخر تحديث: " + RelativeTime.since(account.readAtMillis, nowMillis),
                         style = MaterialTheme.typography.labelSmall,
                         color = VfTheme.colors.weak
                     )
@@ -178,8 +211,7 @@ private fun Header(
 }
 
 @Composable
-private fun HeroCard(bucket: QuotaBucket, onManagePlan: () -> Unit) {
-    VfCard {
+private fun HeroCard(bucket: QuotaBucket, onManagePlan: () -> Unit) {    VfCard {
         Column(Modifier.padding(18.dp)) {
             Text("الباقة الحالية", style = MaterialTheme.typography.titleSmall, color = VfTheme.colors.weak)
             Spacer(Modifier.height(14.dp))
@@ -303,6 +335,56 @@ private fun BalanceCard(account: AccountSnapshot, onCharge: () -> Unit) {
                 }
             }
             FilledTonalButton(onClick = onCharge) { Text("شحن") }
+        }
+    }
+}
+
+/**
+ * The line under the header when the last read failed but the figures on screen are still the last
+ * good ones.
+ *
+ * <p>v2.1.0 said nothing at all here: a read that failed behind a cached dashboard left the person
+ * looking at yesterday's figures with no way to tell. It is a card rather than a dialog because the
+ * figures are still worth reading; it carries the retry, the browser route when the edge is what
+ * refused, and a way to put it away.
+ */
+@Composable
+private fun RefreshWarning(
+    message: String,
+    onRetry: () -> Unit,
+    onOpenBrowser: (() -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    VfCard {
+        Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    tint = VfTheme.colors.warning,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "إغلاق التنبيه",
+                        tint = VfTheme.colors.weak,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onRetry) { Text("جرّب تاني") }
+                if (onOpenBrowser != null) {
+                    TextButton(onClick = onOpenBrowser) { Text("المتصفح") }
+                }
+            }
         }
     }
 }

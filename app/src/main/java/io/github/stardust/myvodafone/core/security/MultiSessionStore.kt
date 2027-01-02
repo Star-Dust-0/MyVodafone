@@ -56,6 +56,20 @@ class MultiSessionStore(
         return next
     }
 
+    /**
+     * Replaces one line in place, leaving which line is shown alone.
+     *
+     * <p>A background read renews a token for every line it reads. It must not decide what the app is
+     * showing, so this is the write it uses: [saveLine] makes the line it saves the active one.
+     */
+    fun updateLine(line: SavedLine): Snapshot {
+        val current = load()
+        if (current.lines.none { it.id == line.id }) return current
+        val next = current.copy(lines = current.lines.map { if (it.id == line.id) line else it })
+        save(next)
+        return next
+    }
+
     fun setActive(id: String): Snapshot {
         val current = load()
         val next = current.copy(activeLineId = if (current.lines.any { it.id == id }) id else current.activeLineId)

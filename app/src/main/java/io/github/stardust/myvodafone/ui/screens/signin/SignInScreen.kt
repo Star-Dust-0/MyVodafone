@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -49,10 +51,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -101,6 +105,11 @@ fun SignInScreen(
     rememberMe: Boolean,
     savedAccounts: List<SavedAccountMeta>,
     activeSessionIds: Set<String>,
+    /** The line whose session just ended, when the app arrived here because of one. */
+    prefillAccount: SavedAccountMeta? = null,
+    onPrefillConsumed: () -> Unit = {},
+    /** A newer release is out, said as a dot on the menu rather than a dialog. */
+    updateBadge: Boolean = false,
     onSignIn: (phone: String, password: String, label: String) -> Unit,
     onRememberMeChanged: (Boolean) -> Unit,
     onBrowserSignIn: (phone: String) -> Unit,
@@ -142,6 +151,20 @@ fun SignInScreen(
         }
     }
 
+    // A session that ended lands here with its number ready: the person types a password and nothing
+    // else, and the cursor is already where it needs to be.
+    LaunchedEffect(prefillAccount?.id) {
+        val prefill = prefillAccount ?: return@LaunchedEffect
+        phone = prefill.phone
+        label = prefill.label
+        password = ""
+        reveal = false
+        onPrefillConsumed()
+        // The field has to be drawn before it can take the cursor.
+        withFrameNanos { }
+        runCatching { passwordFocus.requestFocus() }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -172,7 +195,13 @@ fun SignInScreen(
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "المزيد")
+                    if (updateBadge) {
+                        BadgedBox(badge = { Badge() }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "المزيد")
+                        }
+                    } else {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "المزيد")
+                    }
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
@@ -184,7 +213,18 @@ fun SignInScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("تحديث التطبيق") },
+                        text = {
+                            Column {
+                                Text("تحديث التطبيق")
+                                if (updateBadge) {
+                                    Text(
+                                        "تحديث جديد متاح",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        },
                         leadingIcon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
                         onClick = {
                             menuOpen = false
@@ -485,6 +525,7 @@ private fun ManageSavedAccountsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState()
+    var confirmingRemoval by remember { mutableStateOf<SavedAccountMeta?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
@@ -529,7 +570,7 @@ private fun ManageSavedAccountsSheet(
                             tint = VfTheme.colors.weak
                         )
                     }
-                    IconButton(onClick = { onRemove(account.id) }) {
+                    IconButton(onClick = { confirmingRemoval = account }) {
                         Icon(
                             Icons.Filled.Delete,
                             contentDescription = "حذف الرقم",
@@ -551,6 +592,30 @@ private fun ManageSavedAccountsSheet(
                 TextButton(onClick = onDismiss) { Text("تمام") }
             }
         }
+    }
+
+    // A delete is not a thing a stray thumb should be able to do.
+    val removing = confirmingRemoval
+    if (removing != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingRemoval = null },
+            title = { Text("حذف الرقم؟") },
+            text = {
+                Text(
+                    PhoneNumbers.format(removing.phone) + " هيتشال من الأرقام المحفوظة" +
+                        if (removing.id in activeSessionIds) "، وجلسته هتتقفل." else "."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingRemoval = null
+                    onRemove(removing.id)
+                }) { Text("حذف") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingRemoval = null }) { Text("إلغاء") }
+            }
+        )
     }
 }
 

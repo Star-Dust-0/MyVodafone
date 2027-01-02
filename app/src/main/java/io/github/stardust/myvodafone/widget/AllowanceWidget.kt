@@ -79,7 +79,7 @@ class AllowanceWidget : GlanceAppWidget() {
         ) {
             if (snapshot == null) {
                 Text(
-                    text = "افتح التطبيق مرة واحدة",
+                    text = "سجّل دخولك من التطبيق لعرض باقتك",
                     style = TextStyle(color = ColorProvider(VfRed), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 )
                 return@Column

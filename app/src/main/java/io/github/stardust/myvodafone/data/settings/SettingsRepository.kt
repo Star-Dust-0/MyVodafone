@@ -79,6 +79,13 @@ class SettingsRepository(private val storage: Storage) {
         storage.write(KEY_NOTIFICATIONS, enabled.toString())
     }
 
+    /** When the app last asked GitHub for a release, so the quiet check runs about once a day. */
+    fun lastUpdateCheckMillis(): Long = storage.read(KEY_UPDATE_CHECK)?.toLongOrNull() ?: 0L
+
+    fun updateLastUpdateCheck(at: Long = System.currentTimeMillis()) {
+        storage.write(KEY_UPDATE_CHECK, at.toString())
+    }
+
     companion object {
         private const val PREFS = "settings"
         private const val KEY_THEME = "theme-mode"
@@ -86,6 +93,7 @@ class SettingsRepository(private val storage: Storage) {
         private const val KEY_REMEMBER = "remember"
         private const val KEY_AUTO_REFRESH = "auto-refresh"
         private const val KEY_NOTIFICATIONS = "notifications"
+        private const val KEY_UPDATE_CHECK = "last-update-check"
 
         @JvmStatic
         fun forContext(context: Context): SettingsRepository {

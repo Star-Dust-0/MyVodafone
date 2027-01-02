@@ -10,8 +10,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Keeps the last reading so the app opens with figures instead of a spinner, and says how old they
- * are. The copy is cleared on sign-out.
+ * Keeps the last reading of each line, so the app opens with figures instead of a spinner and
+ * switching lines is instant rather than a shimmer.
+ *
+ * <p>v2.1.0 kept one reading under one key, so a second line overwrote the first and every switch
+ * began from an empty screen. A reading belongs to the line it was read from: it is stored under that
+ * line's id, and a line whose reading is missing simply has none. The old single key is still read
+ * once, so an upgrade does not cost the reading the app already had.
  *
  * <p>Allowances and consumption counters are stored as they are, with their decimals: a data line's
  * 12.5 GB has to come back as 12.5 GB, not as 12.
@@ -20,39 +25,66 @@ class AccountCache(private val storage: Storage) {
 
     /** The small piece of storage this needs, so the encoding can be tested without Android. */
     interface Storage {
-        fun read(): String?
-        fun write(value: String)
-        fun clear()
+        fun read(key: String): String?
+        fun write(key: String, value: String)
+        fun clear(key: String)
+
+        /** Every key the store holds, so a sign-out can drop all of them. */
+        fun keys(): Set<String>
     }
 
-    fun load(): AccountSnapshot? = decode(storage.read())
+    /** The reading kept for one line, or null when that line has none. */
+    fun load(lineId: String?): AccountSnapshot? {
+        if (lineId.isNullOrBlank()) return decode(storage.read(LEGACY_ENTRY))
+        return decode(storage.read(entryFor(lineId)))
+    }
 
-    fun save(account: AccountSnapshot?) {
+    /** Keeps a line's reading, or forgets it when there is nothing to keep. */
+    fun save(lineId: String?, account: AccountSnapshot?) {
+        if (lineId.isNullOrBlank()) return
         if (account == null) {
-            clear()
+            clear(lineId)
             return
         }
         val encoded = encode(account)
-        if (encoded == null) storage.clear() else storage.write(encoded)
+        if (encoded == null) storage.clear(entryFor(lineId)) else storage.write(entryFor(lineId), encoded)
     }
 
-    fun clear() = storage.clear()
+    /** Forgets one line's reading, leaving every other line's alone. */
+    fun clear(lineId: String?) {
+        if (lineId.isNullOrBlank()) return
+        storage.clear(entryFor(lineId))
+    }
+
+    /** Forgets every reading: what a sign-out does. */
+    fun clearAll() {
+        for (key in storage.keys()) {
+            if (key.startsWith(ENTRY_PREFIX) || key == LEGACY_ENTRY) storage.clear(key)
+        }
+    }
 
     companion object {
         private const val PREFS = "account-cache"
-        private const val ENTRY = "last-reading"
+
+        /** The one key v2.1.0 wrote, still read so an upgrade keeps its reading. */
+        private const val LEGACY_ENTRY = "last-reading"
+
+        private const val ENTRY_PREFIX = "last-reading:"
+
+        private fun entryFor(lineId: String): String = ENTRY_PREFIX + lineId
 
         @JvmStatic
         fun forContext(context: Context): AccountCache {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             return AccountCache(object : Storage {
-                override fun read(): String? = prefs.getString(ENTRY, null)
-                override fun write(value: String) {
-                    prefs.edit().putString(ENTRY, value).apply()
+                override fun read(key: String): String? = prefs.getString(key, null)
+                override fun write(key: String, value: String) {
+                    prefs.edit().putString(key, value).apply()
                 }
-                override fun clear() {
-                    prefs.edit().remove(ENTRY).apply()
+                override fun clear(key: String) {
+                    prefs.edit().remove(key).apply()
                 }
+                override fun keys(): Set<String> = prefs.all.keys.toSet()
             })
         }
 

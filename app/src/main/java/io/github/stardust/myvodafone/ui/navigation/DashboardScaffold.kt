@@ -12,6 +12,8 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -44,7 +46,8 @@ fun DashboardScaffold(
     home: @Composable (PaddingValues) -> Unit,
     plan: @Composable (PaddingValues) -> Unit,
     services: @Composable (PaddingValues) -> Unit,
-    more: @Composable (PaddingValues) -> Unit
+    more: @Composable (PaddingValues) -> Unit,
+    moreBadge: Boolean = false
 ) {
     val pagerState = rememberPagerState(pageCount = { Tab.entries.size })
     val scope = rememberCoroutineScope()
@@ -57,7 +60,17 @@ fun DashboardScaffold(
                     NavigationBarItem(
                         selected = pagerState.currentPage == index,
                         onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        icon = { Icon(tab.icon, contentDescription = tab.title) },
+                        icon = {
+                            // A new release is said once, as a dot on the tab that holds the update row:
+                            // quiet enough to ignore, visible enough to find later.
+                            if (tab == Tab.MORE && moreBadge) {
+                                BadgedBox(badge = { Badge() }) {
+                                    Icon(tab.icon, contentDescription = tab.title)
+                                }
+                            } else {
+                                Icon(tab.icon, contentDescription = tab.title)
+                            }
+                        },
                         label = { Text(tab.title, style = MaterialTheme.typography.labelMedium) }
                     )
                 }

@@ -61,6 +61,8 @@ fun ListRow(
     subtitle: String? = null,
     trailing: String? = null,
     tint: Color = MaterialTheme.colorScheme.onSurface,
+    /** A small dot after the title: something is waiting behind this row, and nothing interrupts. */
+    badge: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     Row(
@@ -84,6 +86,14 @@ fun ListRow(
                     color = VfTheme.colors.weak
                 )
             }
+        }
+        if (badge) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+            )
         }
         if (trailing != null) {
             Text(
