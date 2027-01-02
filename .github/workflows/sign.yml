@@ -22,6 +22,16 @@ jobs:
           java-version: '17'
       - name: Set up the Android SDK
         run: bash tools/android_sdk.sh
+      - name: Read this build's version
+        run: |
+          set -euo pipefail
+          # The version lives in one place, app/build.gradle. Reading it here is what stops this
+          # pipeline needing an edit per release: 2.1.0 was pinned into six strings, so a run on a
+          # 2.2.0 tree would have failed its own version check and published the wrong tag.
+          version=$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle | head -1)
+          test -n "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "This run builds MyVodafone $version"
       - name: Build and lint the unsigned release APK
         run: |
           # A dependency fetch from Maven Central occasionally returns 429 on the runner; that is a
@@ -47,13 +57,13 @@ jobs:
           "$bt/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$tmp/aligned.apk"
           mkdir -p signed
           "$bt/apksigner" sign --ks "$tmp/signing.p12" --ks-type PKCS12 --ks-key-alias morphe \
-            --ks-pass pass: --key-pass pass: --out signed/MyVodafone-2.1.0.apk "$tmp/aligned.apk"
-          "$bt/apksigner" verify --verbose --print-certs signed/MyVodafone-2.1.0.apk | tee "$tmp/cert.txt"
+            --ks-pass pass: --key-pass pass: --out "signed/MyVodafone-$VERSION.apk" "$tmp/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs "signed/MyVodafone-$VERSION.apk" | tee "$tmp/cert.txt"
           expected=0a8b609561f299eaba4518c57e558d506e3991bd0ac551cc167716241adad55f
           actual=$(awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2)}' "$tmp/cert.txt")
           [[ "$actual" == "$expected" ]] || { echo 'Unexpected signing certificate'; exit 1; }
-          "$bt/aapt" dump badging signed/MyVodafone-2.1.0.apk | sed -n '1p' | grep -F "versionName='2.1.0'"
-          (cd signed; sha256sum MyVodafone-2.1.0.apk > MyVodafone-2.1.0.apk.sha256)
+          "$bt/aapt" dump badging "signed/MyVodafone-$VERSION.apk" | sed -n '1p' | grep -F "versionName='$VERSION'"
+          (cd signed; sha256sum "MyVodafone-$VERSION.apk" > "MyVodafone-$VERSION.apk.sha256")
       - name: Enable emulator hardware acceleration
         run: |
           test -e /dev/kvm
@@ -61,7 +71,7 @@ jobs:
       - name: Verify the signed APK on Android 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
-          APK_PATH: signed/MyVodafone-2.1.0.apk
+          APK_PATH: signed/MyVodafone-${{ env.VERSION }}.apk
         with:
           api-level: 35
           target: default
@@ -71,10 +81,10 @@ jobs:
           script: python3 tools/release_smoke_test.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MyVodafone-2.1.0-signed
+          name: MyVodafone-${{ env.VERSION }}-signed
           path: |
-            signed/MyVodafone-2.1.0.apk
-            signed/MyVodafone-2.1.0.apk.sha256
+            signed/MyVodafone-${{ env.VERSION }}.apk
+            signed/MyVodafone-${{ env.VERSION }}.apk.sha256
           if-no-files-found: error
           retention-days: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -91,18 +101,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          tag="v2.1.0"
+          tag="v$VERSION"
           # The release carries this version's own section of the notes, not the whole file.
           python3 - <<'PY' > release-notes.md
-          import re
+          import os, re
+          version = os.environ['VERSION']
           text = open('RELEASE_NOTES.md', encoding='utf-8').read()
-          found = re.search(r'^##\s*2\.1\.0\s*$(.*?)(?=^##\s|\Z)', text, re.S | re.M)
+          found = re.search(r'^##\s*' + re.escape(version) + r'\s*$(.*?)(?=^##\s|\Z)', text, re.S | re.M)
           print((found.group(1) if found else '').strip())
           PY
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" signed/MyVodafone-2.1.0.apk signed/MyVodafone-2.1.0.apk.sha256 --clobber
-            gh release edit "$tag" --title "MyVodafone 2.1.0" --notes-file release-notes.md
+            gh release upload "$tag" "signed/MyVodafone-$VERSION.apk" "signed/MyVodafone-$VERSION.apk.sha256" --clobber
+            gh release edit "$tag" --title "MyVodafone $VERSION" --notes-file release-notes.md
           else
-            gh release create "$tag" signed/MyVodafone-2.1.0.apk signed/MyVodafone-2.1.0.apk.sha256 \
-              --title "MyVodafone 2.1.0" --notes-file release-notes.md --target "$GITHUB_SHA"
+            gh release create "$tag" "signed/MyVodafone-$VERSION.apk" "signed/MyVodafone-$VERSION.apk.sha256" \
+              --title "MyVodafone $VERSION" --notes-file release-notes.md --target "$GITHUB_SHA"
           fi
