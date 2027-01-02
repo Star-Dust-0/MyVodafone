@@ -132,22 +132,34 @@ class VodafoneApiClient @JvmOverloads constructor(
         val diagnostics = Diagnostics()
         try {
             var current = credentials
-            if (expired(current) && current.refreshToken != null) {
-                val token = send("POST", TOKEN_URL, refreshForm(current.refreshToken), null, true)
+            if (expired(current)) {
+                // A token that has aged out with nothing to renew it is a session that is over, and
+                // asking the network about it only wastes the person's time on a certain failure.
+                val refreshToken = current.refreshToken
+                    ?: return@withContext Outcome(error = LoginError.SESSION_EXPIRED, diagnostics = diagnostics)
+                val token = send("POST", TOKEN_URL, refreshForm(refreshToken), null, true)
                 diagnostics.add("token refresh", token)
                 current = credentialsFrom(token, current.phone)
                     ?: return@withContext Outcome(
-                        error = if (token.code == 400 || token.code == 401) LoginError.PASSWORD else LoginError.SERVER,
+                        error = if (grantRefused(token)) LoginError.SESSION_EXPIRED else LoginError.SERVER,
                         diagnostics = diagnostics
                     )
             }
             val first = readAccount(current, diagnostics)
-            if (first.error == LoginError.PASSWORD && current.refreshToken != null) {
+            // A read refused as unauthenticated, while a refresh token is still held: one exchange,
+            // then one retry. A refusal after that is the session, not the connection and not the
+            // password, so it is reported as the session it is.
+            if (first.error == LoginError.SESSION_EXPIRED && current.refreshToken != null) {
                 val token = send("POST", TOKEN_URL, refreshForm(current.refreshToken), null, true)
                 diagnostics.add("token refresh", token)
                 val renewed = credentialsFrom(token, current.phone)
-                    ?: return@withContext Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
-                return@withContext readAccount(renewed, diagnostics)
+                    ?: return@withContext Outcome(error = LoginError.SESSION_EXPIRED, diagnostics = diagnostics)
+                val retried = readAccount(renewed, diagnostics)
+                return@withContext if (retried.error == LoginError.SESSION_EXPIRED) {
+                    Outcome(error = LoginError.SESSION_EXPIRED, diagnostics = diagnostics)
+                } else {
+                    retried
+                }
             }
             first
         } catch (offline: IOException) {
@@ -280,7 +292,11 @@ class VodafoneApiClient @JvmOverloads constructor(
             when {
                 usage == null -> return@coroutineScope Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
                 usage.code == 0 -> return@coroutineScope Outcome(error = LoginError.NETWORK, diagnostics = diagnostics)
-                usage.code == 401 -> return@coroutineScope Outcome(error = LoginError.PASSWORD, diagnostics = diagnostics)
+                // A read with a token the service no longer accepts is an ended session. It is never
+                // the password: this call never sent one.
+                usage.code == 401 -> return@coroutineScope Outcome(error = LoginError.SESSION_EXPIRED, diagnostics = diagnostics)
+                // The edge refusing the client is a wall to route around, not an ended session.
+                usage.code == 403 || usage.code == 555 -> return@coroutineScope Outcome(error = LoginError.BLOCKED, diagnostics = diagnostics)
                 usage.code >= 500 -> return@coroutineScope Outcome(error = LoginError.SERVER, diagnostics = diagnostics)
                 usage.code >= 400 -> return@coroutineScope Outcome(error = LoginError.SITE, diagnostics = diagnostics)
             }
@@ -526,6 +542,15 @@ class VodafoneApiClient @JvmOverloads constructor(
 
     private fun expired(credentials: Credentials): Boolean =
         System.currentTimeMillis() > credentials.expiresAt - 60_000L
+
+    /**
+     * Whether a token refresh was refused because the grant is gone rather than because the service
+     * had a bad moment: `400`/`401`, or the `invalid_grant` answer the identity service sends.
+     */
+    private fun grantRefused(token: Answer): Boolean =
+        token.code == 400 || token.code == 401 ||
+            token.body.contains("invalid_grant", ignoreCase = true) ||
+            token.body.contains("invalid_token", ignoreCase = true)
 
     private fun randomVerifier(): String {
         val bytes = ByteArray(48)

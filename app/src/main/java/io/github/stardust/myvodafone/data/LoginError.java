@@ -15,5 +15,11 @@ public enum LoginError {
     /** Their edge refused the client outright, which is not a wrong password. */
     BLOCKED,
     /** The sign-in page lost the session it set, so the posted form could not be matched to it. */
-    SESSION
+    SESSION,
+    /**
+     * The session the app held is over: the token aged out with nothing to renew it, the identity
+     * service refused the refresh, or the read was refused as unauthenticated. This is not a wrong
+     * password, so it must not be said as one: the person has to sign in again.
+     */
+    SESSION_EXPIRED
 }
