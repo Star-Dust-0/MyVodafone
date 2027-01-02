@@ -1,5 +1,50 @@
 # Release notes
 
+## 2.2.0
+
+The app now knows when its session is over, and stops pretending yesterday's figures are today's.
+
+- **An expired session says so, and takes you back to the sign-in screen.** A token that has aged
+  out with nothing to renew it, a refresh the identity service refuses, and a read refused as
+  unauthenticated were all reported as "الرقم أو كلمة المرور مش صح", which blames the person for
+  something they never typed. They are now their own answer, "انتهت جلستك مع ڤودافون. سجّل دخولك
+  تاني لتحديث البيانات", and only the line whose session ended is signed out: its dead token and its
+  reading go, the number stays saved, and every other line keeps its session. The sign-in screen
+  opens with that number already filled in and the cursor in the password field. A refusal from the
+  operator's edge (403 and its 555 wall) is still BLOCKED, because a wall is something to route
+  around, not a session to drop.
+- **A read that fails for an ordinary reason keeps the figures and says so.** Offline, the operator's
+  server, a blocked edge: the last reading stays on screen under a small warning card with "جرّب
+  تاني", "المتصفح" when the browser route is the way through, and a way to put it away. Before this,
+  a failed refresh behind a cached dashboard said nothing at all and left the person reading stale
+  numbers until they signed out by hand.
+- **Opening the app the next day checks the session.** Coming back from the recent list does not run
+  the launch code, so a resumed app now reads again when its figures are more than five minutes old or
+  its token has already expired, and either brings fresh figures or moves cleanly to the sign-in
+  screen. The "تحديث تلقائي" switch is respected, and pull-to-refresh and the refresh button still
+  work with it off.
+- **The background read no longer mixes the lines up.** It read every saved line at once through one
+  repository that hands a second ask the first one's answer, so every line after the first was given
+  line one's reading and line one's tokens were written over the other lines' entries. Each line is
+  read on its own now, with its own client and cookie jar, one after another, and only its own
+  reading is saved under its own key. A line whose session has ended leaves the store instead of
+  being retried forever, and only a run where every line failed for a reason that may pass is retried.
+- **Each line keeps its own reading, so switching is instant.** The cache held one reading under one
+  key, so the second line replaced the first and every switch began from a shimmer. A reading belongs
+  to the line it was read from now, and the reading the previous version left behind is still read
+  once, so the upgrade costs nothing.
+- **"تحديث تلقائي" actually means something.** Turning it off cancels the six-hourly work and stops
+  it being scheduled at launch; turning it on puts it back. The widget's own refresh control still
+  reads, because that is a person asking.
+- **Widgets do not outlive the session they draw.** Signing out, removing a line, or losing a session
+  now clears that line's widget figures and redraws the widgets, and a widget with nothing to show
+  says "سجّل دخولك من التطبيق لعرض باقتك" instead of freezing on figures that are no longer true.
+- **Smaller things that were in the way.** Deleting a line or a saved number asks first; "آخر تحديث"
+  keeps counting while the app stays open instead of freezing at the age it had when it was drawn;
+  the diagnostics row in المزيد opens and closes the diagnostics card and copies them whole, instead
+  of opening the About sheet; leftover installers in the cache are deleted at launch; and a new
+  release is noticed once a day as a dot on the menu and on المزيد, with no dialog nobody asked for.
+
 ## 2.1.0
 
 The numbers the app remembers, and a way to update it without leaving the app.

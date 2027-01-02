@@ -10,20 +10,21 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** Saving, restoring and clearing the last reading. */
+/** Saving, restoring, isolating and clearing the last reading of each line. */
 class AccountCacheTest {
 
     private class Memory : AccountCache.Storage {
-        var value: String? = null
-        override fun read(): String? = value
-        override fun write(value: String) { this.value = value }
-        override fun clear() { value = null }
+        val entries = LinkedHashMap<String, String>()
+        override fun read(key: String): String? = entries[key]
+        override fun write(key: String, value: String) { entries[key] = value }
+        override fun clear(key: String) { entries.remove(key) }
+        override fun keys(): Set<String> = entries.keys.toSet()
     }
 
-    private fun account() = AccountSnapshot(
+    private fun account(phone: String = "01012345678", plan: String = "فليكس 70") = AccountSnapshot(
         name = "حسابي",
-        phone = "01012345678",
-        planName = "فليكس 70",
+        phone = phone,
+        planName = plan,
         balance = "5",
         currency = "جنيه",
         quotaBuckets = listOf(
@@ -39,9 +40,9 @@ class AccountCacheTest {
     fun savesAndRestoresEveryFigure() {
         val storage = Memory()
         val cache = AccountCache(storage)
-        cache.save(account())
+        cache.save("01012345678", account())
 
-        val restored = cache.load()
+        val restored = cache.load("01012345678")
         assertNotNull(restored)
         restored!!
         assertEquals("01012345678", restored.phone)
@@ -62,20 +63,75 @@ class AccountCacheTest {
     }
 
     @Test
-    fun clearingRemovesTheReading() {
+    fun oneLinesReadingDoesNotOverwriteAnother() {
         val storage = Memory()
         val cache = AccountCache(storage)
-        cache.save(account())
-        cache.clear()
-        assertNull(storage.read())
-        assertNull(cache.load())
+        cache.save("01012345678", account("01012345678", "فليكس 70"))
+        cache.save("01098765432", account("01098765432", "باقة داتا"))
+
+        // v2.1.0 kept one reading under one key, so the second line replaced the first and every
+        // switch began from an empty screen.
+        assertEquals("فليكس 70", cache.load("01012345678")?.planName)
+        assertEquals("باقة داتا", cache.load("01098765432")?.planName)
+    }
+
+    @Test
+    fun clearingOneLineLeavesTheOthers() {
+        val storage = Memory()
+        val cache = AccountCache(storage)
+        cache.save("01012345678", account("01012345678", "فليكس 70"))
+        cache.save("01098765432", account("01098765432", "باقة داتا"))
+
+        cache.clear("01012345678")
+
+        assertNull(cache.load("01012345678"))
+        assertNotNull(cache.load("01098765432"))
+    }
+
+    @Test
+    fun aSignOutClearsEveryReading() {
+        val storage = Memory()
+        val cache = AccountCache(storage)
+        cache.save("01012345678", account())
+        cache.save("01098765432", account("01098765432"))
+        storage.write("last-reading", AccountCache.encode(account("01011111111"))!!)
+
+        cache.clearAll()
+
+        assertNull(cache.load("01012345678"))
+        assertNull(cache.load("01098765432"))
+        assertNull(cache.load(null))
+        assertEquals(0, storage.keys().size)
+    }
+
+    @Test
+    fun theReadingV210LeftIsStillReadable() {
+        val storage = Memory()
+        // The key v2.1.0 wrote: one reading, no line id.
+        storage.write("last-reading", AccountCache.encode(account("01011111111", "فليكس 100"))!!)
+
+        val restored = AccountCache(storage).load(null)
+
+        assertEquals("01011111111", restored?.phone)
+        assertEquals("فليكس 100", restored?.planName)
+    }
+
+    @Test
+    fun savingNothingForALineForgetsThatLine() {
+        val storage = Memory()
+        val cache = AccountCache(storage)
+        cache.save("01012345678", account())
+
+        cache.save("01012345678", null)
+
+        assertNull(cache.load("01012345678"))
     }
 
     @Test
     fun anUnreadableCopyIsNoReading() {
         val storage = Memory()
-        storage.value = "{not json"
-        assertNull(AccountCache(storage).load())
-        assertNull(AccountCache(Memory()).load())
+        storage.write("last-reading:01012345678", "{not json")
+        assertNull(AccountCache(storage).load("01012345678"))
+        assertNull(AccountCache(Memory()).load("01012345678"))
     }
 }
